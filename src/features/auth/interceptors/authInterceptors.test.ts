@@ -194,4 +194,20 @@ describe('authErrorInterceptor', () => {
     });
     vi.unstubAllGlobals();
   });
+
+  it('sends a file upload again unchanged', async () => {
+    useAuthStore.setState({ accessToken: 'new_tok', isAuthenticated: true });
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = new FormData();
+    body.append('file', new Blob(['x']), 'x.txt');
+
+    await authErrorInterceptor(
+      new HttpError(401, null),
+      makeContext({ method: 'POST', headers: { Authorization: 'Bearer old_tok' }, body }),
+    );
+
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).body).toBe(body);
+    vi.unstubAllGlobals();
+  });
 });

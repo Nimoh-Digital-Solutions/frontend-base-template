@@ -107,7 +107,7 @@ export interface HttpClientConfig {
  * Turn a request body into something `fetch` accepts. FormData goes through
  * unchanged, everything else is sent as JSON.
  */
-function serializeBody(body: unknown): BodyInit {
+export function serializeBody(body: unknown): BodyInit {
   return body instanceof FormData ? body : JSON.stringify(body);
 }
 

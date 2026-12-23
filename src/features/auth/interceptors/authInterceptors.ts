@@ -4,7 +4,7 @@ import type {
   HttpRequestContext,
   RequestInterceptor,
 } from '@nimoh-digital-solutions/tast-utils';
-import { HttpError } from '@nimoh-digital-solutions/tast-utils';
+import { HttpError, serializeBody } from '@nimoh-digital-solutions/tast-utils';
 
 import { getCsrfToken,useAuthStore } from '../stores/authStore';
 
@@ -121,7 +121,7 @@ export const authErrorInterceptor: ErrorInterceptor = async (
   const retryResponse = await fetch(context.url, {
     method: context.method,
     headers: retryHeaders,
-    ...(context.body != null ? { body: JSON.stringify(context.body) } : {}),
+    ...(context.body != null ? { body: serializeBody(context.body) } : {}),
     credentials: context.credentials ?? 'include',
     signal: context.signal
       ? AbortSignal.any([context.signal, AbortSignal.timeout(RETRY_TIMEOUT_MS)])
