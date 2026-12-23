@@ -89,7 +89,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
     });
     // Set Sentry user context for error attribution
     void import('@configs/sentry').then(({ setSentryUser }) => {
-      setSentryUser({ id: user.id, email: user.email });
+      setSentryUser({ id: user.id });
     });
   },
 
