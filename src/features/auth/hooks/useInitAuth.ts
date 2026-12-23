@@ -4,7 +4,7 @@ import { logger } from '@utils/logger';
 
 import { initAuthInterceptors } from '../interceptors';
 import { authService } from '../services/auth.service';
-import { readAccessToken, setCsrfToken, useAuthStore } from '../stores/authStore';
+import { isSessionRejected, readAccessToken, setCsrfToken, useAuthStore } from '../stores/authStore';
 
 /**
  * useInitAuth
@@ -59,9 +59,15 @@ export function useInitAuth(): { isLoading: boolean } {
           // Fetch the full user profile from the BE
           const user = await authService.getProfile();
           setAuth(accessToken, user);
-        } catch {
-          // Refresh cookie expired / revoked — clear the stale session flag
-          clearAuth();
+        } catch (error: unknown) {
+          if (isSessionRejected(error)) {
+            // Refresh cookie expired / revoked — clear the stale session flag
+            clearAuth();
+          } else {
+            // Offline or a server error. Start signed out, but keep the flag so
+            // the session is restored on the next visit.
+            useAuthStore.setState({ accessToken: null });
+          }
         }
       } else {
         // No prior session — skip the refresh call entirely

@@ -238,10 +238,24 @@ describe('authStore', () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(true);
     });
 
-    it('returns false and clears auth on failure', async () => {
+    it('stays signed in when the refresh fails for another reason', async () => {
+      const { http } = await import('@services');
+      (http.post as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new HttpError(503, null));
+      useAuthStore.getState().setAuth('old', mockUser);
+
+      expect(await useAuthStore.getState().refreshToken()).toBe(false);
+      expect(await useAuthStore.getState().refreshToken()).toBe(false);
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(localStorage.getItem('tast:sessionActive')).toBe('1');
+    });
+
+    it('returns false and clears auth when the server refuses', async () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-        new Error('Refresh expired'),
+        new HttpError(401, null),
       );
 
       useAuthStore.getState().setAuth('old', mockUser);

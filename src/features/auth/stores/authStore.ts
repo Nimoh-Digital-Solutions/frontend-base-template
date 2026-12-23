@@ -1,4 +1,5 @@
 import { API } from '@configs/apiEndpoints';
+import { HttpError } from '@nimoh-digital-solutions/tast-utils';
 import { getHttpErrorMessage } from '@services/apiErrors';
 import { SUPPRESS_TOAST_HEADER } from '@services/errorHandlers';
 import { create } from 'zustand';
@@ -50,6 +51,14 @@ export function readAccessToken(data: RefreshResponse): string {
   const token = data.access_token ?? data.access;
   if (!token) throw new Error('Refresh response contains no access token');
   return token;
+}
+
+/**
+ * True when the server refused the session. A network error, timeout or 5xx is
+ * not a refusal: the refresh cookie may still be valid.
+ */
+export function isSessionRejected(error: unknown): boolean {
+  return error instanceof HttpError && [400, 401, 403].includes(error.status);
 }
 
 // ---------------------------------------------------------------------------
@@ -166,8 +175,9 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
         });
 
         return true;
-      } catch {
-        get().clearAuth();
+      } catch (error: unknown) {
+        // Being offline or a server error says nothing about the session
+        if (isSessionRejected(error)) get().clearAuth();
         return false;
       } finally {
         refreshPromise = null;
