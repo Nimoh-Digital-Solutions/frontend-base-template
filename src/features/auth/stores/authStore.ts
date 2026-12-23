@@ -2,6 +2,7 @@ import { API } from '@configs/apiEndpoints';
 import { HttpError } from '@nimoh-digital-solutions/tast-utils';
 import { getHttpErrorMessage } from '@services/apiErrors';
 import { SUPPRESS_TOAST_HEADER } from '@services/errorHandlers';
+import { queryClient } from '@services/queryClient';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
@@ -94,6 +95,8 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
 
   clearAuth: () => {
     localStorage.removeItem('tast:sessionActive');
+    // The next user of this browser must not see data of the previous one
+    if (get().user) queryClient.clear();
     set({
       accessToken: null,
       user: null,

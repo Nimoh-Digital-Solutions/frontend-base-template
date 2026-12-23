@@ -1,4 +1,5 @@
 import { HttpError } from '@nimoh-digital-solutions/tast-utils';
+import { queryClient } from '@services/queryClient';
 import { beforeEach,describe, expect, it, vi } from 'vitest';
 
 import { getCsrfToken, setCsrfToken,useAuthStore } from './authStore';
@@ -75,6 +76,15 @@ describe('authStore', () => {
       expect(state.isAuthenticated).toBe(false);
       expect(state.isLoading).toBe(false);
       expect(state.error).toBeNull();
+    });
+
+    it('removes the cached server data of the user', () => {
+      useAuthStore.getState().setAuth('tok', mockUser);
+      queryClient.setQueryData(['orders'], ['secret']);
+
+      useAuthStore.getState().clearAuth();
+
+      expect(queryClient.getQueryData(['orders'])).toBeUndefined();
     });
   });
 
