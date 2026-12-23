@@ -1,3 +1,4 @@
+import { API } from '@configs/apiEndpoints';
 import type {
   ErrorInterceptor,
   HttpRequestContext,
@@ -23,12 +24,15 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * The access token is read directly from the Zustand store (outside
  * of React) so this interceptor works in both component and non-component
  * contexts.
+ *
+ * The refresh endpoint is left out: it uses the httpOnly cookie, and the access
+ * token has usually expired by the time it is called.
  */
 export const authRequestInterceptor: RequestInterceptor = (
   context: HttpRequestContext,
 ) => {
   const { accessToken } = useAuthStore.getState();
-  if (accessToken) {
+  if (accessToken && !context.url.includes(API.auth.refresh)) {
     context.headers['Authorization'] = `Bearer ${accessToken}`;
   }
   return context;
@@ -64,7 +68,10 @@ const RETRY_TIMEOUT_MS = 30_000;
  * When a request fails with 401:
  * 1. Attempt a silent token refresh.
  * 2. If refresh succeeds, retry the original request once with the new token.
- * 3. If refresh fails, clear auth state (redirect handled by the store / UI).
+ * 3. If refresh fails, pass the error on. The store clears the auth state.
+ *
+ * A 401 on a request that carried no access token is not an expired session, but
+ * for example a wrong password. Those are passed on right away.
  *
  * The retry manually re-applies auth + CSRF headers and credentials so that
  * it mirrors the full interceptor chain without re-entering it (which would
@@ -79,14 +86,22 @@ export const authErrorInterceptor: ErrorInterceptor = async (
   }
 
   // Don't try to refresh if the failing request was itself the refresh endpoint
-  if (context.url.includes('/token/refresh/')) {
+  if (context.url.includes(API.auth.refresh)) {
     useAuthStore.getState().clearAuth();
     throw error;
   }
 
-  const refreshed = await useAuthStore.getState().refreshToken();
+  const sentAuthorization = context.headers['Authorization'];
+  if (!sentAuthorization) {
+    throw error;
+  }
 
-  if (!refreshed) {
+  // Another request may have refreshed the token while this one was under way
+  const { accessToken } = useAuthStore.getState();
+  const alreadyRefreshed =
+    accessToken !== null && sentAuthorization !== `Bearer ${accessToken}`;
+
+  if (!alreadyRefreshed && !(await useAuthStore.getState().refreshToken())) {
     throw error;
   }
 
@@ -108,7 +123,9 @@ export const authErrorInterceptor: ErrorInterceptor = async (
     headers: retryHeaders,
     ...(context.body != null ? { body: JSON.stringify(context.body) } : {}),
     credentials: context.credentials ?? 'include',
-    signal: AbortSignal.timeout(RETRY_TIMEOUT_MS),
+    signal: context.signal
+      ? AbortSignal.any([context.signal, AbortSignal.timeout(RETRY_TIMEOUT_MS)])
+      : AbortSignal.timeout(RETRY_TIMEOUT_MS),
   });
 
   return retryResponse;

@@ -177,13 +177,13 @@ describe('notificationErrorInterceptor', () => {
     expect(addNotification).not.toHaveBeenCalled();
   });
 
-  it('suppresses toast when X-Suppress-Toast header is set', () => {
+  it('suppresses toast when the request had the X-Suppress-Toast header', () => {
     const error = httpError(404, null);
-    const context = {
+    const context = stripClientOnlyHeaders({
       url: '/api/test',
       method: 'GET',
       headers: { [SUPPRESS_TOAST_HEADER]: 'true' },
-    };
+    }) as HttpRequestContext;
 
     expect(() => notificationErrorInterceptor(error, context)).toThrow(HttpError);
     expect(addNotification).not.toHaveBeenCalled();

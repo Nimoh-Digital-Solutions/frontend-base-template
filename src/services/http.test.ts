@@ -1,3 +1,4 @@
+import type { ErrorInterceptor } from '@nimoh-digital-solutions/tast-utils';
 import { afterEach, beforeEach,describe, expect, it, vi } from 'vitest';
 
 import { http,HttpError } from './http';
@@ -290,5 +291,62 @@ describe('createHttpClient — config object', () => {
       expect.any(Object)
     );
     expect(result.data).toEqual({ legacy: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// createHttpClient — error interceptors
+// ---------------------------------------------------------------------------
+
+describe('createHttpClient — error interceptors', () => {
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+  async function clientWith(...errorInterceptors: ErrorInterceptor[]) {
+    const { createHttpClient } = await import('@nimoh-digital-solutions/tast-utils');
+    return createHttpClient({ baseUrl: 'https://api.example.com', errorInterceptors });
+  }
+
+  it('run for a non-2xx response and can recover from it', async () => {
+    mockFetch(401, { detail: 'expired' });
+    const interceptor = vi.fn<ErrorInterceptor>(() => json(200, { recovered: true }));
+
+    const result = await (await clientWith(interceptor)).get('/me');
+
+    expect(interceptor).toHaveBeenCalledOnce();
+    expect(interceptor.mock.calls[0]?.[0]).toMatchObject({ status: 401, body: { detail: 'expired' } });
+    expect(result.data).toEqual({ recovered: true });
+  });
+
+  it('run for network errors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+
+    const result = await (await clientWith(() => json(200, { cached: true }))).get('/me');
+
+    expect(result.data).toEqual({ cached: true });
+  });
+
+  it('pass each error on to the next interceptor, and the last one to the caller', async () => {
+    mockFetch(401, null);
+    const seen: unknown[] = [];
+    const client = await clientWith(
+      // The retry after a refresh failed too, with another error.
+      () => json(403, { detail: 'no access' }),
+      error => {
+        seen.push(error);
+        throw new Error('last word');
+      },
+    );
+
+    await expect(client.get('/me')).rejects.toThrow('last word');
+    expect(seen).toEqual([expect.objectContaining({ status: 403 })]);
+  });
+
+  it('do not run when the request succeeds', async () => {
+    mockFetch(200, {});
+    const interceptor = vi.fn<ErrorInterceptor>();
+
+    await (await clientWith(interceptor)).get('/me');
+
+    expect(interceptor).not.toHaveBeenCalled();
   });
 });

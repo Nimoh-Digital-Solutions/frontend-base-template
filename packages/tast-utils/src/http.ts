@@ -43,6 +43,10 @@ export interface HttpRequestContext {
   body?: unknown | undefined;
   signal?: AbortSignal | undefined;
   credentials?: RequestCredentials | undefined;
+  /**
+   * Notes that interceptors leave for each other. Never sent to the server.
+   */
+  meta?: Record<string, unknown> | undefined;
 }
 
 /** Request interceptors receive the context and return a (possibly modified) context. */
@@ -60,8 +64,13 @@ export type ResponseInterceptor = (
 ) => Response | Promise<Response>;
 
 /**
- * Error interceptors receive the error + original context.
- * They can recover (return a Response to retry-parse), re-throw, or transform the error.
+ * Error interceptors receive the error + original context. They run for network
+ * errors, timeouts and every non-2xx response (as an `HttpError`).
+ *
+ * - Return a Response to recover. If it is not 2xx itself, the next interceptor
+ *   gets its error.
+ * - Throw to pass an error on, the same one or another, to the next interceptor.
+ *   What the last one throws reaches the caller.
  */
 export type ErrorInterceptor = (
   error: unknown,
@@ -86,13 +95,22 @@ export interface HttpClientConfig {
   requestInterceptors?: RequestInterceptor[];
   /** Response interceptors — executed in order after a successful fetch. */
   responseInterceptors?: ResponseInterceptor[];
-  /** Error interceptors — executed in order when fetch throws or response is non-2xx. */
+  /** Error interceptors — executed in order when fetch throws or the response is non-2xx. */
   errorInterceptors?: ErrorInterceptor[];
 }
 
 // ---------------------------------------------------------------------------
 // Core request
 // ---------------------------------------------------------------------------
+
+/**
+ * Turn a request body into something `fetch` accepts. FormData goes through
+ * unchanged, everything else is sent as JSON.
+ */
+function serializeBody(body: unknown): BodyInit {
+  return body instanceof FormData ? body : JSON.stringify(body);
+}
+
 async function request<T>(
   config: HttpClientConfig,
   method: string,
@@ -137,58 +155,55 @@ async function request<T>(
     signal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   }
 
-  let response: Response;
+  /** Run the response interceptors and read the body. Throws HttpError when not 2xx. */
+  const readResponse = async (received: Response): Promise<ApiResponse<T>> => {
+    let response = received;
+    for (const interceptor of config.responseInterceptors ?? []) {
+      response = await interceptor(response, context);
+    }
+
+    // Parse JSON body — fall back to null if the response has no body (e.g. 204)
+    const json: unknown = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      throw new HttpError(response.status, json);
+    }
+
+    return {
+      data: json as T,
+      status: response.status,
+      message: response.statusText,
+    };
+  };
+
+  let failure: unknown;
   try {
-    response = await fetch(context.url, {
+    const response = await fetch(context.url, {
       method: context.method,
       headers: context.headers,
       // Conditional spread avoids setting `body: undefined` which violates
       // exactOptionalPropertyTypes (RequestInit.body is `BodyInit | null`, not
       // `BodyInit | null | undefined`).
-      ...(context.body != null
-        ? { body: context.body instanceof FormData ? context.body : JSON.stringify(context.body) }
-        : {}),
+      ...(context.body != null ? { body: serializeBody(context.body) } : {}),
       ...(signal ? { signal } : {}),
       ...(context.credentials ? { credentials: context.credentials } : {}),
     });
+    return await readResponse(response);
   } catch (error: unknown) {
-    // Network error or abort — run error interceptors
-    if (config.errorInterceptors) {
-      for (const interceptor of config.errorInterceptors) {
-        try {
-          response = await interceptor(error, context);
-          // If an error interceptor returns a Response, break out and continue
-          break;
-        } catch {
-          // Error interceptor chose to re-throw or failed — let it propagate
-        }
-      }
-    }
-
-    // If no error interceptor recovered, rethrow the original error
-    // eslint-disable-next-line @typescript-eslint/only-throw-error
-    if (!response!) throw error;
+    failure = error;
   }
 
-  // Apply response interceptors sequentially
-  if (config.responseInterceptors) {
-    for (const interceptor of config.responseInterceptors) {
-      response = await interceptor(response, context);
+  // Each interceptor gets the error the previous one left behind.
+  for (const interceptor of config.errorInterceptors ?? []) {
+    try {
+      return await readResponse(await interceptor(failure, context));
+    } catch (error: unknown) {
+      failure = error;
     }
   }
 
-  // Parse JSON body — fall back to null if the response has no body (e.g. 204)
-  const json: unknown = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new HttpError(response.status, json);
-  }
-
-  return {
-    data: json as T,
-    status: response.status,
-    message: response.statusText,
-  };
+  // eslint-disable-next-line @typescript-eslint/only-throw-error
+  throw failure;
 }
 
 // ---------------------------------------------------------------------------

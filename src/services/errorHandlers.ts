@@ -207,9 +207,9 @@ export function handleHttpError(error: HttpError): ErrorHandlerResult {
 export const SUPPRESS_TOAST_HEADER = 'X-Suppress-Toast';
 
 /**
- * Request interceptor that strips the client-only `X-Suppress-Toast` header
- * before the request reaches the network, preventing it from leaking to the
- * server.
+ * Request interceptor that takes the client-only `X-Suppress-Toast` header off
+ * the request, so it never reaches the server, and remembers it in the context
+ * for `notificationErrorInterceptor`.
  *
  * Wire this into the HTTP client:
  * ```ts
@@ -218,8 +218,12 @@ export const SUPPRESS_TOAST_HEADER = 'X-Suppress-Toast';
  */
 export const stripClientOnlyHeaders: RequestInterceptor = (context) => {
   if (SUPPRESS_TOAST_HEADER in context.headers) {
-    const { [SUPPRESS_TOAST_HEADER]: _, ...rest } = context.headers;
-    return { ...context, headers: rest };
+    const { [SUPPRESS_TOAST_HEADER]: value, ...rest } = context.headers;
+    return {
+      ...context,
+      headers: rest,
+      meta: { ...context.meta, suppressToast: value === 'true' },
+    };
   }
   return context;
 };
@@ -244,10 +248,15 @@ export const notificationErrorInterceptor: ErrorInterceptor = (
     const result = handleHttpError(error);
 
     // Check if the caller explicitly suppressed the toast
-    const suppressed = context.headers[SUPPRESS_TOAST_HEADER] === 'true';
+    const suppressed = context.meta?.['suppressToast'] === true;
 
-    if (!result.suppressToast && !suppressed) {
-      useAppStore.getState().addNotification(result.message, {
+    // Several requests can fail for the same reason at once, for example when a
+    // session ends. Show each message only once.
+    const { notifications, addNotification } = useAppStore.getState();
+    const alreadyShown = notifications.some(n => n.message === result.message);
+
+    if (!result.suppressToast && !suppressed && !alreadyShown) {
+      addNotification(result.message, {
         variant: result.variant,
         duration: result.variant === 'error' ? 8000 : 5000,
       });
