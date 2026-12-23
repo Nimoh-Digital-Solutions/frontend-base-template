@@ -26,14 +26,53 @@
     "credentialLabel": "Email or Username",
     "credentialRequired": "Email or username is required",
     "passwordLabel": "Password",
-    "passwordMin": "Password must be at least 8 characters",
     "submit": "Sign in",
     "loading": "Signing in…",
     "unknownError": "An unexpected error occurred. Please try again.",
     "registerTitle": "Create account",
     "registerWelcome": "Fill in the details below to get started.",
     "alreadyHaveAccount": "Already have an account?",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "passwordRequired": "Password is required",
+    "creatingAccount": "Creating account…",
+    "forgotPasswordLink": "Forgot password?",
+    "orContinueWith": "Or continue with",
+    "google": "Google",
+    "googleComingSoon": "Google sign-in coming soon",
+    "magicLink": "Magic Link",
+    "magicLinkComingSoon": "Magic Link coming soon",
+    "newUser": "New here?",
+    "createAccount": "Create an account",
+    "register": {
+      "heading": "Create your account",
+      "subtitle": "Get started today — it only takes a minute.",
+      "firstNameLabel": "First Name",
+      "lastNameLabel": "Last Name",
+      "usernameLabel": "Username",
+      "emailLabel": "Email Address",
+      "displayNameLabel": "Display name",
+      "confirmPasswordLabel": "Confirm Password",
+      "privacyAccept": "I accept the",
+      "privacyPolicy": "Privacy Policy",
+      "termsAccept": "I accept the",
+      "termsOfService": "Terms of Service",
+      "submit": "Create Account",
+      "alreadyHaveAccount": "Already have an account?"
+    },
+    "forgotPassword": {
+      "title": "Forgot Password?",
+      "subtitle": "Enter your email and we'll send you instructions to reset your password.",
+      "emailLabel": "Email Address",
+      "submit": "Send Reset Link",
+      "loading": "Sending…",
+      "error": "Something went wrong. Please try again.",
+      "backToLogin": "Back to Login",
+      "successTitle": "Check your email",
+      "successBody": "We sent a reset link to",
+      "successHint": "It may take a minute to arrive. Don't forget to check your spam folder.",
+      "brandHeadline": "Recover Your Account",
+      "brandTagline": "We'll help you regain access to your account in just a few steps."
+    }
   },
   "home": {
     "surfaces": "Surfaces",
@@ -56,5 +95,22 @@
     "label": "Language",
     "en": "English",
     "fr": "Français"
+  },
+  "validation": {
+    "email": "Please enter a valid email address",
+    "firstNameRequired": "First name is required",
+    "lastNameRequired": "Last name is required",
+    "maxLength": "Use at most {{max}} characters",
+    "usernameMin": "Username must be at least {{min}} characters",
+    "usernameFormat": "Username can't contain spaces or @",
+    "passwordMin": "Password must be at least {{min}} characters",
+    "passwordMax": "Password can be at most {{max}} characters",
+    "passwordConfirmRequired": "Please confirm your password",
+    "passwordMismatch": "Passwords do not match",
+    "privacyRequired": "You must accept the privacy policy",
+    "termsRequired": "You must accept the terms of service"
+  },
+  "common": {
+    "optional": "optional"
   }
 }

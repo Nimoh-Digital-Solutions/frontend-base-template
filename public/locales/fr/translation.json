@@ -26,14 +26,53 @@
     "credentialLabel": "E-mail ou nom d'utilisateur",
     "credentialRequired": "L'e-mail ou le nom d'utilisateur est requis",
     "passwordLabel": "Mot de passe",
-    "passwordMin": "Le mot de passe doit contenir au moins 8 caractères",
     "submit": "Se connecter",
     "loading": "Connexion en cours…",
     "unknownError": "Une erreur inattendue s'est produite. Veuillez réessayer.",
     "registerTitle": "Créer un compte",
     "registerWelcome": "Remplissez les détails ci-dessous pour commencer.",
     "alreadyHaveAccount": "Vous avez déjà un compte ?",
-    "signIn": "Se connecter"
+    "signIn": "Se connecter",
+    "passwordRequired": "Le mot de passe est requis",
+    "creatingAccount": "Création du compte…",
+    "forgotPasswordLink": "Mot de passe oublié ?",
+    "orContinueWith": "Ou continuer avec",
+    "google": "Google",
+    "googleComingSoon": "Connexion Google bientôt disponible",
+    "magicLink": "Lien magique",
+    "magicLinkComingSoon": "Lien magique bientôt disponible",
+    "newUser": "Nouveau ici ?",
+    "createAccount": "Créer un compte",
+    "register": {
+      "heading": "Créez votre compte",
+      "subtitle": "Commencez dès aujourd'hui — cela ne prend qu'une minute.",
+      "firstNameLabel": "Prénom",
+      "lastNameLabel": "Nom",
+      "usernameLabel": "Nom d'utilisateur",
+      "emailLabel": "Adresse e-mail",
+      "displayNameLabel": "Nom affiché",
+      "confirmPasswordLabel": "Confirmer le mot de passe",
+      "privacyAccept": "J'accepte la",
+      "privacyPolicy": "politique de confidentialité",
+      "termsAccept": "J'accepte les",
+      "termsOfService": "conditions d'utilisation",
+      "submit": "Créer le compte",
+      "alreadyHaveAccount": "Vous avez déjà un compte ?"
+    },
+    "forgotPassword": {
+      "title": "Mot de passe oublié ?",
+      "subtitle": "Saisissez votre e-mail et nous vous enverrons les instructions pour réinitialiser votre mot de passe.",
+      "emailLabel": "Adresse e-mail",
+      "submit": "Envoyer le lien",
+      "loading": "Envoi…",
+      "error": "Une erreur est survenue. Veuillez réessayer.",
+      "backToLogin": "Retour à la connexion",
+      "successTitle": "Consultez vos e-mails",
+      "successBody": "Nous avons envoyé un lien de réinitialisation à",
+      "successHint": "Il peut mettre une minute à arriver. Pensez à vérifier vos courriers indésirables.",
+      "brandHeadline": "Récupérez votre compte",
+      "brandTagline": "Nous vous aidons à retrouver l'accès à votre compte en quelques étapes."
+    }
   },
   "home": {
     "surfaces": "Surfaces",
@@ -56,5 +95,22 @@
     "label": "Langue",
     "en": "English",
     "fr": "Français"
+  },
+  "validation": {
+    "email": "Veuillez saisir une adresse e-mail valide",
+    "firstNameRequired": "Le prénom est requis",
+    "lastNameRequired": "Le nom est requis",
+    "maxLength": "{{max}} caractères au maximum",
+    "usernameMin": "Le nom d'utilisateur doit contenir au moins {{min}} caractères",
+    "usernameFormat": "Le nom d'utilisateur ne peut contenir ni espace ni @",
+    "passwordMin": "Le mot de passe doit contenir au moins {{min}} caractères",
+    "passwordMax": "Le mot de passe peut contenir au maximum {{max}} caractères",
+    "passwordConfirmRequired": "Veuillez confirmer votre mot de passe",
+    "passwordMismatch": "Les mots de passe ne correspondent pas",
+    "privacyRequired": "Vous devez accepter la politique de confidentialité",
+    "termsRequired": "Vous devez accepter les conditions d'utilisation"
+  },
+  "common": {
+    "optional": "facultatif"
   }
 }

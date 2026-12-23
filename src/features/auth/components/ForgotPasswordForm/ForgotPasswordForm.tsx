@@ -1,28 +1,12 @@
-import type { FieldValues, Resolver } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
+import { createEmailSchema, type EmailFormValues } from '@configs/validationSchemas';
 import { ArrowLeft, Mail } from 'lucide-react';
-import { z } from 'zod';
+
+import { makeZodResolver } from '../../utils/zodResolver';
 
 import styles from './ForgotPasswordForm.module.scss';
-
-// ---------------------------------------------------------------------------
-// Inline Zod resolver
-// ---------------------------------------------------------------------------
-function makeZodResolver<T extends FieldValues>(schema: z.ZodType<T>): Resolver<T> {
-  return async values => {
-    const result = schema.safeParse(values);
-    if (result.success) return { values: result.data, errors: {} };
-
-    const errors: Record<string, { type: string; message: string }> = {};
-    for (const issue of result.error.issues) {
-      const key = String(issue.path[0] ?? issue.path.join('.'));
-      if (!errors[key]) errors[key] = { type: issue.code, message: issue.message };
-    }
-    return { errors: errors as never, values: {} as never };
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Props
@@ -41,14 +25,6 @@ export interface ForgotPasswordFormProps {
   /** The email that was submitted — shown in the success message. */
   submittedEmail?: string;
 }
-
-// ---------------------------------------------------------------------------
-// Schema
-// ---------------------------------------------------------------------------
-const schema = z.object({
-  email: z.string().email('Please enter a valid email address'),
-});
-type FormValues = z.infer<typeof schema>;
 
 // ---------------------------------------------------------------------------
 // Component
@@ -74,7 +50,7 @@ export function ForgotPasswordForm({
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<FormValues>({ resolver: makeZodResolver(schema), mode: 'onTouched' });
+  } = useForm<EmailFormValues>({ resolver: makeZodResolver(createEmailSchema(t)), mode: 'onTouched' });
 
   if (isSuccess) {
     return (

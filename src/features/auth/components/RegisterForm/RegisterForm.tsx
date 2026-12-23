@@ -1,32 +1,15 @@
 import { useState } from 'react';
-import type { FieldValues, Resolver } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
+import { createRegisterSchema, type RegisterFormValues } from '@configs/validationSchemas';
 import { ArrowRight, Lock, Mail, User, Users } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { z } from 'zod';
 
 import type { RegisterPayload } from '../../types/auth.types';
+import { makeZodResolver } from '../../utils/zodResolver';
 
 import styles from './RegisterForm.module.scss';
-
-// ---------------------------------------------------------------------------
-// Inline Zod resolver (same pattern as LoginForm)
-// ---------------------------------------------------------------------------
-function makeZodResolver<T extends FieldValues>(schema: z.ZodType<T>): Resolver<T> {
-  return async values => {
-    const result = schema.safeParse(values);
-    if (result.success) return { values: result.data, errors: {} };
-
-    const errors: Record<string, { type: string; message: string }> = {};
-    for (const issue of result.error.issues) {
-      const key = String(issue.path[0] ?? issue.path.join('.'));
-      if (!errors[key]) errors[key] = { type: issue.code, message: issue.message };
-    }
-    return { errors: errors as never, values: {} as never };
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Props
@@ -41,37 +24,6 @@ export interface RegisterFormProps {
   /** Server-side error message to display below the form. */
   serverError?: string | null;
 }
-
-// ---------------------------------------------------------------------------
-// Schema
-// ---------------------------------------------------------------------------
-const registerSchema = z
-  .object({
-    first_name: z.string().min(1, 'First name is required').max(50),
-    last_name: z.string().min(1, 'Last name is required').max(50),
-    username: z.string().min(3, 'Username must be at least 3 characters').max(30),
-    email: z.string().email('Please enter a valid email address'),
-    display_name: z.string().max(100).optional(),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
-      .regex(/[a-z]/, 'Must contain at least one lowercase letter')
-      .regex(/\d/, 'Must contain at least one number'),
-    password_confirm: z.string().min(1, 'Please confirm your password'),
-    privacy_policy_accepted: z.literal(true, {
-      message: 'You must accept the privacy policy',
-    }),
-    terms_of_service_accepted: z.literal(true, {
-      message: 'You must accept the terms of service',
-    }),
-  })
-  .refine(data => data.password === data.password_confirm, {
-    message: 'Passwords do not match',
-    path: ['password_confirm'],
-  });
-
-type RegisterFormValues = z.infer<typeof registerSchema>;
 
 // ---------------------------------------------------------------------------
 // Component
@@ -95,7 +47,7 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
     handleSubmit,
     formState: { errors },
   } = useForm<RegisterFormValues>({
-    resolver: makeZodResolver(registerSchema),
+    resolver: makeZodResolver(createRegisterSchema(t)),
     mode: 'onTouched',
   });
 
@@ -108,8 +60,8 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
       email: values.email,
       password: values.password,
       password_confirm: values.password_confirm,
-      privacy_policy_accepted: values.privacy_policy_accepted as boolean,
-      terms_of_service_accepted: values.terms_of_service_accepted as boolean,
+      privacy_policy_accepted: values.privacy_policy_accepted,
+      terms_of_service_accepted: values.terms_of_service_accepted,
     };
     if (values.display_name) payload.display_name = values.display_name;
     void onSubmit(payload);
@@ -356,7 +308,7 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
           className={styles.submitBtn}
         >
           {isLoading
-            ? t('auth.loading', 'Creating account…')
+            ? t('auth.creatingAccount')
             : t('auth.register.submit', 'Create Account')}
           {!isLoading && <ArrowRight aria-hidden="true" />}
         </button>

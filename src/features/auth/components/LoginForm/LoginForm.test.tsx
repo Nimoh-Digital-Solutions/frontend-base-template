@@ -84,16 +84,15 @@ describe('LoginForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('shows min-length error for short password', async () => {
+  it('shows required error for an empty password', async () => {
     const user = userEvent.setup();
     renderForm(defaultProps());
 
     await user.type(screen.getByLabelText(/email or username/i), 'user@example.com');
-    await user.type(screen.getByLabelText(/password/i), 'short');
     await user.click(screen.getByRole('button', { name: /sign in/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/at least 8/i)).toBeInTheDocument();
+      expect(screen.getByText(/password is required/i)).toBeInTheDocument();
     });
 
     expect(onSubmit).not.toHaveBeenCalled();
