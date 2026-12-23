@@ -1,3 +1,4 @@
+import { HttpError } from '@nimoh-digital-solutions/tast-utils';
 import { beforeEach,describe, expect, it, vi } from 'vitest';
 
 import { getCsrfToken, setCsrfToken,useAuthStore } from './authStore';
@@ -107,7 +108,7 @@ describe('authStore', () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         data: {
-          access: 'access_tok',
+          access_token: 'access_tok',
           expires_in: 900,
           token_type: 'Bearer',
           user: mockUser,
@@ -127,7 +128,7 @@ describe('authStore', () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         data: {
-          access: 'access_tok',
+          access_token: 'access_tok',
           expires_in: 900,
           token_type: 'Bearer',
           user: mockUser,
@@ -142,6 +143,25 @@ describe('authStore', () => {
       expect(state.accessToken).toBe('access_tok');
       expect(state.user).toEqual(mockUser);
       expect(state.isAuthenticated).toBe(true);
+      // Without this flag the session is not restored after a page reload
+      expect(localStorage.getItem('tast:sessionActive')).toBe('1');
+    });
+
+    it('shows the reason given by the server', async () => {
+      const { http } = await import('@services');
+      (http.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new HttpError(400, {
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 400,
+          detail: { non_field_errors: ['Invalid credentials provided.'] },
+        }),
+      );
+
+      await expect(
+        useAuthStore.getState().login({ email_or_username: 'a@b.com', password: 'bad' }),
+      ).rejects.toThrow();
+      expect(useAuthStore.getState().error).toBe('Invalid credentials provided.');
     });
 
     it('sets error on failed login and re-throws', async () => {
@@ -206,7 +226,7 @@ describe('authStore', () => {
     it('returns true and updates token on success', async () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        data: { access: 'new_tok', expires_in: 900, token_type: 'Bearer' },
+        data: { access_token: 'new_tok', expires_in: 900, token_type: 'Bearer' },
         status: 200,
         message: 'OK',
       });

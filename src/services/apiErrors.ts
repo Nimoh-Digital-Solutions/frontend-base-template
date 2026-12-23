@@ -82,6 +82,11 @@ export interface FieldError {
   message: string;
 }
 
+/** DRF calls form-wide errors `non_field_errors`, React Hook Form `root`. */
+function toFormField(field: string): string {
+  return field === 'non_field_errors' ? 'root' : field;
+}
+
 /**
  * Maps `invalid_params` from a ProblemDetail into an array of
  * `{ name, message }` objects that can be fed directly to RHF `setError`.
@@ -115,7 +120,7 @@ export function mapProblemToFieldErrors(problem: ProblemDetail): FieldError[] {
         // Use the first message for each field (RHF shows one error at a time)
         const first = messages[0];
         if (typeof first === 'string') {
-          errors.push({ name: field, message: first });
+          errors.push({ name: toFormField(field), message: first });
         }
       }
     }
@@ -146,9 +151,7 @@ export function parseDrfFieldErrors(error: unknown): FieldError[] {
   for (const [field, messages] of Object.entries(error.body)) {
     const first = messages[0];
     if (typeof first === 'string') {
-      // Map DRF's `non_field_errors` to RHF's `root` error key
-      const name = field === 'non_field_errors' ? 'root' : field;
-      errors.push({ name, message: first });
+      errors.push({ name: toFormField(field), message: first });
     }
   }
   return errors;
@@ -179,7 +182,7 @@ export function getDrfDetailMessage(error: unknown): string | null {
 
 /**
  * Extract a single human-readable error message from a ProblemDetail.
- * Prefers `detail` (when it's a string) → `title` → fallback.
+ * Prefers `detail` (a string, or its form-wide errors) → `title` → fallback.
  */
 export function getErrorMessage(
   problem: ProblemDetail,
@@ -187,6 +190,10 @@ export function getErrorMessage(
 ): string {
   if (typeof problem.detail === 'string' && problem.detail.length > 0) {
     return problem.detail;
+  }
+  if (typeof problem.detail === 'object' && problem.detail !== null) {
+    const formWide = problem.detail['non_field_errors']?.[0];
+    if (formWide) return formWide;
   }
   if (problem.title.length > 0) {
     return problem.title;
@@ -206,7 +213,7 @@ export function getHttpErrorMessage(
   if (problem) return getErrorMessage(problem, fallback);
 
   if (error instanceof HttpError) {
-    return `HTTP Error ${error.status}`;
+    return getDrfDetailMessage(error) ?? `HTTP Error ${error.status}`;
   }
 
   if (error instanceof Error) {

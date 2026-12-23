@@ -1,4 +1,6 @@
 import { API } from '@configs/apiEndpoints';
+import { getHttpErrorMessage } from '@services/apiErrors';
+import { SUPPRESS_TOAST_HEADER } from '@services/errorHandlers';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
@@ -10,10 +12,6 @@ import type {
   LoginResponse,
   RefreshResponse,
 } from '../types/auth.types';
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Module-scoped CSRF token
@@ -46,6 +44,13 @@ export function setCsrfToken(token: string | null): void {
  * promise to avoid a thundering-herd effect.
  */
 let refreshPromise: Promise<boolean> | null = null;
+
+/** The access token in a refresh response, under its new or its old name. */
+export function readAccessToken(data: RefreshResponse): string {
+  const token = data.access_token ?? data.access;
+  if (!token) throw new Error('Refresh response contains no access token');
+  return token;
+}
 
 // ---------------------------------------------------------------------------
 // Auth Store
@@ -103,19 +108,13 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       const { data } = await http.post<LoginResponse>(
         API.auth.login,
         credentials,
+        // The form shows the error itself
+        { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } },
       );
 
-      set({
-        accessToken: data.access,
-        user: data.user,
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      });
+      get().setAuth(data.access_token, data.user);
     } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : 'Login failed';
-      set({ isLoading: false, error: message });
+      set({ isLoading: false, error: getHttpErrorMessage(error, 'Login failed') });
       throw error;
     }
   },
@@ -161,7 +160,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
         }
 
         set({
-          accessToken: data.access,
+          accessToken: readAccessToken(data),
           isAuthenticated: true,
           error: null,
         });

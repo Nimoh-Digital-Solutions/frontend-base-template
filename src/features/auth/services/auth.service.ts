@@ -27,7 +27,7 @@ import type {
 export const authService = {
   /**
    * Log in with credentials (email or username + password).
-   * Returns `{ access, expires_in, token_type, user }`.
+   * Returns `{ access_token, expires_in, token_type, user }`.
    * The BE also sets an httpOnly refresh cookie on the response.
    */
   async login(payload: LoginPayload): Promise<LoginResponse> {

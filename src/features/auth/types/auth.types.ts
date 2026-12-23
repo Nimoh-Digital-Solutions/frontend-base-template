@@ -5,7 +5,7 @@
  * These are used by the auth store, service layer, hooks, and form schemas.
  *
  * Types are aligned with the nimoh_base Django/DRF backend patterns:
- * - Login response: `{ access, expires_in, token_type, user }`
+ * - Login response: `{ access_token, expires_in, token_type, user }`
  * - Refresh handled via httpOnly cookie (browser-managed)
  * - CSRF token fetched from `GET /api/v1/auth/csrf/`
  * - User IDs are UUIDs (string)
@@ -61,8 +61,7 @@ export interface AuthUser {
  * The refresh token is set as an httpOnly cookie by the BE — not in the body.
  */
 export interface LoginResponse {
-  /** JWT access token. nimoh_base returns this as `access`. */
-  access: string;
+  access_token: string;
   expires_in: number;
   token_type: string;
   user: AuthUser;
@@ -70,8 +69,9 @@ export interface LoginResponse {
 
 /** Response from `POST /api/v1/auth/token/refresh/`. */
 export interface RefreshResponse {
-  /** JWT access token. nimoh_base returns this as `access`. */
-  access: string;
+  access_token?: string;
+  /** Older nimoh_base versions (before 0.12) only return this name here. */
+  access?: string;
   expires_in: number;
   token_type: string;
 }

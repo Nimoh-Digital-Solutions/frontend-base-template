@@ -4,7 +4,7 @@ import { logger } from '@utils/logger';
 
 import { initAuthInterceptors } from '../interceptors';
 import { authService } from '../services/auth.service';
-import { setCsrfToken,useAuthStore } from '../stores/authStore';
+import { readAccessToken, setCsrfToken, useAuthStore } from '../stores/authStore';
 
 /**
  * useInitAuth
@@ -53,11 +53,12 @@ export function useInitAuth(): { isLoading: boolean } {
 
           // Refresh succeeded — temporarily store the token so subsequent
           // requests (like getProfile) are authenticated.
-          useAuthStore.setState({ accessToken: refreshData.access });
+          const accessToken = readAccessToken(refreshData);
+          useAuthStore.setState({ accessToken });
 
           // Fetch the full user profile from the BE
           const user = await authService.getProfile();
-          setAuth(refreshData.access, user);
+          setAuth(accessToken, user);
         } catch {
           // Refresh cookie expired / revoked — clear the stale session flag
           clearAuth();
