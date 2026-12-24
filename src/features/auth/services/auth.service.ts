@@ -1,5 +1,5 @@
 import { API } from '@configs/apiEndpoints';
-import { http } from '@services';
+import { http, SUPPRESS_TOAST_HEADER } from '@services';
 
 import type {
   AuthUser,
@@ -8,12 +8,16 @@ import type {
   LoginResponse,
   RefreshResponse,
   RegisterPayload,
+  RegisterResponse,
 } from '../types/auth.types';
 
 /**
  * API base path for auth endpoints.
  * All auth endpoints live under `/api/v1/auth/`.
  */
+
+/** The form shows the error itself, so there is no need for a notification too. */
+const FORM_REQUEST = { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } };
 
 /**
  * authService
@@ -40,12 +44,12 @@ export const authService = {
 
   /**
    * Register a new account.
-   * Returns the created user profile.
    */
-  async register(payload: RegisterPayload): Promise<{ user: AuthUser }> {
-    const { data } = await http.post<{ user: AuthUser }>(
+  async register(payload: RegisterPayload): Promise<RegisterResponse> {
+    const { data } = await http.post<RegisterResponse>(
       API.auth.register,
       payload,
+      FORM_REQUEST,
     );
     return data;
   },
@@ -96,7 +100,7 @@ export const authService = {
    * Request a password-reset email for the given address.
    */
   async requestPasswordReset(email: string): Promise<void> {
-    await http.post(API.auth.passwordReset, { email });
+    await http.post(API.auth.passwordReset, { email }, FORM_REQUEST);
   },
 
   /**

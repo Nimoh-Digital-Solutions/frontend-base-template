@@ -34,4 +34,5 @@ export type {
   LoginResponse,
   RefreshResponse,
   RegisterPayload,
+  RegisterResponse,
 } from './types/auth.types';

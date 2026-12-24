@@ -1,12 +1,11 @@
-import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
 import { createRegisterSchema, type RegisterFormValues } from '@configs/validationSchemas';
-import { ArrowRight, Lock, Mail, User, Users } from 'lucide-react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { ArrowRight, Lock, Mail, User } from 'lucide-react';
 
 import type { RegisterPayload } from '../../types/auth.types';
+import { applyServerError } from '../../utils/applyServerError';
 import { makeZodResolver } from '../../utils/zodResolver';
 
 import styles from './RegisterForm.module.scss';
@@ -15,15 +14,24 @@ import styles from './RegisterForm.module.scss';
 // Props
 // ---------------------------------------------------------------------------
 export interface RegisterFormProps {
-  /** Called with validated form data on successful submission. */
+  /**
+   * Called with validated form data. When it rejects, the form shows the reason,
+   * next to the field if the server names one.
+   */
   onSubmit: (payload: RegisterPayload) => void | Promise<void>;
   /** Triggers the parent to navigate to the login view. */
   onToggle: () => void;
-  /** When true the submit button shows a loading state. */
-  isLoading?: boolean;
-  /** Server-side error message to display below the form. */
-  serverError?: string | null;
 }
+
+const FIELDS = [
+  'first_name',
+  'last_name',
+  'username',
+  'email',
+  'display_name',
+  'password',
+  'password_confirm',
+] as const;
 
 // ---------------------------------------------------------------------------
 // Component
@@ -33,26 +41,22 @@ export interface RegisterFormProps {
  * RegisterForm
  *
  * Split-panel registration form.
- * - Visual layer ported from auth-app's RegisterForm (role toggle, animated field reveal)
  * - Business logic wired to RHF + Zod; matches RegisterPayload type contract.
- * - Role toggle is cosmetic (shows/hides display_name field), not sent in payload.
  */
-export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverError }: RegisterFormProps) {
+export function RegisterForm({ onSubmit, onToggle }: RegisterFormProps) {
   const { t } = useTranslation();
-  const prefersReducedMotion = useReducedMotion();
-  const [role, setRole] = useState<'member' | 'leader'>('member');
 
   const {
     register,
     handleSubmit,
-    formState: { errors },
+    setError,
+    formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
     resolver: makeZodResolver(createRegisterSchema(t)),
     mode: 'onTouched',
   });
 
-  const handleFormSubmit = (values: RegisterFormValues) => {
-    // Strip the role (UI-only) and the re-typed password confirm from the payload
+  const handleFormSubmit = async (values: RegisterFormValues) => {
     const payload: RegisterPayload = {
       first_name: values.first_name,
       last_name: values.last_name,
@@ -64,17 +68,12 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
       terms_of_service_accepted: values.terms_of_service_accepted,
     };
     if (values.display_name) payload.display_name = values.display_name;
-    void onSubmit(payload);
+    try {
+      await onSubmit(payload);
+    } catch (error: unknown) {
+      applyServerError(error, setError, FIELDS, t('auth.unknownError'));
+    }
   };
-
-  const fieldRevealProps = prefersReducedMotion
-    ? {}
-    : {
-        initial: { opacity: 0, height: 0, marginTop: 0 },
-        animate: { opacity: 1, height: 'auto', marginTop: 16 },
-        exit: { opacity: 0, height: 0, marginTop: 0 },
-        transition: { duration: 0.3, ease: 'easeInOut' as const },
-      };
 
   return (
     <div className={styles.root}>
@@ -83,43 +82,6 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
         <p className={styles.subtitle}>
           {t('auth.register.subtitle', 'Get started today — it only takes a minute.')}
         </p>
-      </div>
-
-      {/* Role toggle */}
-      <div className={styles.roleToggle} role="group" aria-label={t('auth.register.roleLabel', 'Account type')}>
-        <button
-          type="button"
-          className={`${styles.roleBtn} ${role === 'member' ? styles.roleBtnActive : ''}`}
-          onClick={() => setRole('member')}
-          aria-pressed={role === 'member'}
-        >
-          {role === 'member' && (
-            <motion.div
-              layoutId="activeRole"
-              className={styles.roleIndicator}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            />
-          )}
-          <span className={styles.roleBtnLabel}>
-            {t('auth.register.roleMember', 'Looking for a group')}
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`${styles.roleBtn} ${role === 'leader' ? styles.roleBtnActive : ''}`}
-          onClick={() => setRole('leader')}
-          aria-pressed={role === 'leader'}>
-          {role === 'leader' && (
-            <motion.div
-              layoutId="activeRole"
-              className={styles.roleIndicator}
-              transition={{ type: 'spring', bounce: 0.2, duration: 0.6 }}
-            />
-          )}
-          <span className={styles.roleBtnLabel}>
-            {t('auth.register.roleLeader', 'Want to lead')}
-          </span>
-        </button>
       </div>
 
       <form className={styles.form} onSubmit={handleSubmit(handleFormSubmit)} noValidate>
@@ -208,27 +170,26 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
           )}
         </div>
 
-        {/* Display name (conditionally revealed for group leaders) */}
-        <AnimatePresence initial={false}>
-          {role === 'leader' && (
-            <motion.div className={`${styles.fieldGroup} ${styles.overflow}`} {...fieldRevealProps}>
-              <label className={styles.label} htmlFor="display_name">
-                {t('auth.register.displayNameLabel', 'Small Group Name')}
-                <span className={styles.optional}> ({t('common.optional', 'optional')})</span>
-              </label>
-              <div className={styles.inputWrapper}>
-                <Users className={styles.inputIcon} aria-hidden="true" />
-                <input
-                  id="display_name"
-                  type="text"
-                  placeholder="e.g. Downtown Young Adults"
-                  className={styles.input}
-                  {...register('display_name')}
-                />
-              </div>
-            </motion.div>
+        {/* Display name */}
+        <div className={styles.fieldGroup}>
+          <label className={styles.label} htmlFor="display_name">
+            {t('auth.register.displayNameLabel')}
+            <span className={styles.optional}> ({t('common.optional')})</span>
+          </label>
+          <div className={styles.inputWrapper}>
+            <User className={styles.inputIcon} aria-hidden="true" />
+            <input
+              id="display_name"
+              type="text"
+              autoComplete="nickname"
+              className={`${styles.input} ${errors.display_name ? styles.inputError : ''}`}
+              {...register('display_name')}
+            />
+          </div>
+          {errors.display_name && (
+            <p className={styles.fieldError} role="alert">{errors.display_name.message}</p>
           )}
-        </AnimatePresence>
+        </div>
 
         {/* Password */}
         <div className={styles.fieldGroup}>
@@ -297,20 +258,20 @@ export function RegisterForm({ onSubmit, onToggle, isLoading = false, serverErro
           )}
         </div>
 
-        {serverError && (
-          <p className={styles.serverError} role="alert">{serverError}</p>
+        {errors.root && (
+          <p className={styles.serverError} role="alert">{errors.root.message}</p>
         )}
 
         <button
           type="submit"
-          disabled={isLoading}
-          aria-busy={isLoading}
+          disabled={isSubmitting}
+          aria-busy={isSubmitting}
           className={styles.submitBtn}
         >
-          {isLoading
+          {isSubmitting
             ? t('auth.creatingAccount')
             : t('auth.register.submit', 'Create Account')}
-          {!isLoading && <ArrowRight aria-hidden="true" />}
+          {!isSubmitting && <ArrowRight aria-hidden="true" />}
         </button>
       </form>
 

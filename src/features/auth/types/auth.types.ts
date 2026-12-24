@@ -67,6 +67,16 @@ export interface LoginResponse {
   user: AuthUser;
 }
 
+/**
+ * Response from `POST /api/v1/auth/register/`. Registering does not sign in: the
+ * user first has to open the link in the verification email.
+ */
+export interface RegisterResponse {
+  message: string;
+  user_id: string;
+  email: string;
+}
+
 /** Response from `POST /api/v1/auth/token/refresh/`. */
 export interface RefreshResponse {
   access_token?: string;

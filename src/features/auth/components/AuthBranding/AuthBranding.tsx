@@ -127,7 +127,7 @@ export function AuthBranding({ view, appName = 'App' }: AuthBrandingProps) {
             {/* Reassurance note */}
             <div className={styles.socialProof}>
               <p className={styles.socialProofText}>
-                Reset links expire after 15 minutes for your security.
+                Reset links expire after one hour for your security.
               </p>
             </div>
           </motion.div>
