@@ -9,6 +9,7 @@ import { exists, logOk, logStep, logWarn, readText, writeText } from './utils.js
  * 1. Give the web app's containers access to `packages/shared/`
  * 2. Verify FE tsconfig/vite @shared aliases exist (should be from template)
  * 3. Verify mobile tsconfig/babel/metro @shared paths are monorepo-relative
+ * 4. Give the backend the link scheme of the app
  */
 export function patchSharedReferences(projectRoot: string): void {
   logStep('Patching shared package references');
@@ -16,6 +17,25 @@ export function patchSharedReferences(projectRoot: string): void {
   patchFrontendDocker(projectRoot);
   verifyFrontendSharedAlias(projectRoot);
   verifyMobileSharedPaths(projectRoot);
+  connectBackendToApp(projectRoot);
+}
+
+/** Tell the backend how to open the app from the links in its emails. */
+function connectBackendToApp(projectRoot: string): void {
+  const app = JSON.parse(readText(path.join(projectRoot, 'mobile', 'app.json'))) as {
+    expo: { scheme: string };
+  };
+  for (const name of ['.env', '.env.example']) {
+    const file = path.join(projectRoot, 'backend', name);
+    if (!exists(file)) continue;
+    const text = readText(file);
+    if (!/^MOBILE_APP_SCHEME=$/m.test(text)) {
+      logWarn(`Set MOBILE_APP_SCHEME to ${app.expo.scheme} in backend/${name}`);
+      continue;
+    }
+    writeText(file, text.replace(/^MOBILE_APP_SCHEME=$/m, `MOBILE_APP_SCHEME=${app.expo.scheme}`));
+  }
+  logOk('Backend opens the app from its emails');
 }
 
 // ─── 1. Frontend containers ─────────────────────────────────────────────────

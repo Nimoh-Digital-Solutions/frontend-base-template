@@ -145,7 +145,9 @@ module.exports = config;
     "export const linking = { prefixes: ['{{PROJECT_SLUG}}://'] };\n",
   );
 
-  // README.md and LICENSE
+  // Workflow, README.md and LICENSE
+  fs.mkdirSync(path.join(dest, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(dest, '.github', 'workflows', 'ci.yml'), 'name: CI\n');
   fs.writeFileSync(path.join(dest, 'README.md'), '# {{PROJECT_NAME}}\n');
   fs.writeFileSync(path.join(dest, 'LICENSE'), 'MIT\n');
 
@@ -355,10 +357,11 @@ describe('scaffold — cleanup', () => {
     expect(fs.existsSync(path.join(destDir, '.git'))).toBe(false);
   });
 
-  it('removes README.md and LICENSE inside a larger project', async () => {
+  it('removes what the root of a larger project has itself', async () => {
     await scaffold(inProject());
     expect(fs.existsSync(path.join(destDir, 'README.md'))).toBe(false);
     expect(fs.existsSync(path.join(destDir, 'LICENSE'))).toBe(false);
+    expect(fs.existsSync(path.join(destDir, '.github'))).toBe(false);
   });
 });
 

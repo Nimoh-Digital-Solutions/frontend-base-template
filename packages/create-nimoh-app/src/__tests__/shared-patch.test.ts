@@ -11,7 +11,8 @@ let projectRoot: string;
 beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nimoh-shared-'));
-  fs.mkdirSync(path.join(projectRoot, 'frontend'));
+  for (const part of ['frontend', 'mobile', 'backend']) fs.mkdirSync(path.join(projectRoot, part));
+  fs.writeFileSync(path.join(projectRoot, 'mobile', 'app.json'), '{"expo":{"scheme":"myapp"}}');
 });
 
 afterEach(() => {
@@ -35,4 +36,16 @@ it('gives the containers of the web app access to packages/shared', () => {
   expect(read('docker-compose.yml')).toContain('- ../packages/shared:/packages/shared:ro');
   // Every replacement still matches the template
   expect(warn).not.toHaveBeenCalled();
+});
+
+it('tells the backend how to open the app', () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const env = path.join(projectRoot, 'backend', '.env');
+  fs.writeFileSync(env, 'DEBUG=True\nMOBILE_APP_SCHEME=\nGOOGLE_MOBILE_CLIENT_IDS=\n');
+
+  patchSharedReferences(projectRoot);
+
+  expect(fs.readFileSync(env, 'utf-8')).toBe(
+    'DEBUG=True\nMOBILE_APP_SCHEME=myapp\nGOOGLE_MOBILE_CLIENT_IDS=\n',
+  );
 });

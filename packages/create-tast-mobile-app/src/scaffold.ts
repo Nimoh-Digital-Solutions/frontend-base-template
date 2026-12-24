@@ -306,6 +306,9 @@ function cleanupArtifacts(destDir: string, inLargerProject: boolean): void {
 
   if (!inLargerProject) return;
 
+  // GitHub only runs the workflows of the project root, which has its own
+  safeRmDir(path.join(destDir, '.github'));
+
   // Remove README (project root has its own)
   const readmePath = path.join(destDir, 'README.md');
   if (exists(readmePath)) {
