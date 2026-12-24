@@ -131,7 +131,7 @@ module.exports = config;
   fs.mkdirSync(path.join(dest, 'packages', 'shared', 'src', 'types'), { recursive: true });
   fs.writeFileSync(
     path.join(dest, 'packages', 'shared', 'package.json'),
-    '{ "name": "@test/shared" }',
+    '{ "name": "@{{PROJECT_NAME}}/shared" }',
   );
   fs.writeFileSync(
     path.join(dest, 'packages', 'shared', 'src', 'types', 'user.ts'),
@@ -214,16 +214,42 @@ describe('scaffold — creates destination', () => {
   });
 });
 
-describe('scaffold — strips bundled packages/shared/', () => {
-  it('removes the packages/ directory', async () => {
+const inProject = () => defaultOpts({ sharedDir: path.join(tmpDir, 'packages', 'shared') });
+
+describe('scaffold — shared package', () => {
+  it('stays inside an app that stands on its own', async () => {
     await scaffold(defaultOpts());
+    const shared = path.join(destDir, 'packages', 'shared');
+    expect(fs.readFileSync(path.join(shared, 'package.json'), 'utf-8')).toContain('@my-app/shared');
+    expect(fs.existsSync(path.join(shared, 'src', 'types', 'user.ts'))).toBe(true);
+    expect(fs.readFileSync(path.join(destDir, 'babel.config.js'), 'utf-8')).toContain(
+      "'./packages/shared/src'",
+    );
+  });
+
+  it('moves next to an app in a larger project', async () => {
+    await scaffold(inProject());
+    const shared = path.join(tmpDir, 'packages', 'shared');
     expect(fs.existsSync(path.join(destDir, 'packages'))).toBe(false);
+    expect(fs.readFileSync(path.join(shared, 'package.json'), 'utf-8')).toContain('@my-app/shared');
+    expect(fs.existsSync(path.join(shared, 'src', 'types', 'user.ts'))).toBe(true);
+  });
+
+  it('refuses a place the app would not look', async () => {
+    await expect(
+      scaffold(defaultOpts({ sharedDir: path.join(tmpDir, 'elsewhere') })),
+    ).rejects.toThrow('must be packages/shared next to the app');
+  });
+
+  it('does not overwrite an existing shared package', async () => {
+    fs.mkdirSync(path.join(tmpDir, 'packages', 'shared'), { recursive: true });
+    await expect(scaffold(inProject())).rejects.toThrow('already exists');
   });
 });
 
 describe('scaffold — adjusts @shared/* paths to monorepo-relative', () => {
   it('updates tsconfig.json paths', async () => {
-    await scaffold(defaultOpts());
+    await scaffold(inProject());
     const tsconfig = JSON.parse(
       fs.readFileSync(path.join(destDir, 'tsconfig.json'), 'utf-8'),
     );
@@ -235,7 +261,7 @@ describe('scaffold — adjusts @shared/* paths to monorepo-relative', () => {
   });
 
   it('updates babel.config.js alias', async () => {
-    await scaffold(defaultOpts());
+    await scaffold(inProject());
     const babel = fs.readFileSync(
       path.join(destDir, 'babel.config.js'),
       'utf-8',
@@ -245,7 +271,7 @@ describe('scaffold — adjusts @shared/* paths to monorepo-relative', () => {
   });
 
   it('updates metro.config.js watchFolders', async () => {
-    await scaffold(defaultOpts());
+    await scaffold(inProject());
     const metro = fs.readFileSync(
       path.join(destDir, 'metro.config.js'),
       'utf-8',
@@ -255,7 +281,7 @@ describe('scaffold — adjusts @shared/* paths to monorepo-relative', () => {
   });
 
   it('updates Jest moduleNameMapper in package.json', async () => {
-    await scaffold(defaultOpts());
+    await scaffold(inProject());
     const pkg = JSON.parse(
       fs.readFileSync(path.join(destDir, 'package.json'), 'utf-8'),
     );
@@ -329,8 +355,8 @@ describe('scaffold — cleanup', () => {
     expect(fs.existsSync(path.join(destDir, '.git'))).toBe(false);
   });
 
-  it('removes README.md and LICENSE', async () => {
-    await scaffold(defaultOpts());
+  it('removes README.md and LICENSE inside a larger project', async () => {
+    await scaffold(inProject());
     expect(fs.existsSync(path.join(destDir, 'README.md'))).toBe(false);
     expect(fs.existsSync(path.join(destDir, 'LICENSE'))).toBe(false);
   });

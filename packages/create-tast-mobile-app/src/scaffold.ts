@@ -32,16 +32,22 @@ export interface ScaffoldOptions {
   bundleId?: string;
   easProjectId?: string;
   initGit?: boolean;
+  /**
+   * Where the shared types and schemas go when the app is one part of a larger
+   * project. Must be `packages/shared` next to the app, where the web app looks
+   * too. Left out, the app keeps its own copy in `packages/shared`.
+   */
+  sharedDir?: string;
 }
 
 /**
  * Scaffold a React Native (Expo) mobile app from the base template.
  *
  * 1. Clone the template from GitHub
- * 2. Strip the self-contained packages/shared/ (orchestrator generates it)
- * 3. Adjust @shared/* paths from self-contained to monorepo-relative
- * 4. Replace tokens (name, slug, bundle ID, API URL, etc.)
- * 5. Optionally init git + initial commit
+ * 2. In a larger project: move packages/shared/ next to the app and
+ *    point the @shared/* paths there
+ * 3. Replace tokens (name, slug, bundle ID, API URL, etc.)
+ * 4. Optionally init git + initial commit
  */
 export async function scaffold(opts: ScaffoldOptions): Promise<void> {
   const { appName, destDir, portOffset, initGit = true } = opts;
@@ -72,13 +78,13 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
   // 1. Clone template
   await cloneTemplate(destDir);
 
-  // 2. Strip self-contained packages/shared/
-  stripBundledShared(destDir);
+  // 2. Shared package
+  if (opts.sharedDir) {
+    moveSharedPackage(destDir, opts.sharedDir);
+    adjustSharedPaths(destDir);
+  }
 
-  // 3. Adjust @shared/* paths to monorepo-relative
-  adjustSharedPaths(destDir);
-
-  // 4. Token replacement
+  // 3. Token replacement
   replaceTokens(destDir, {
     '{{PROJECT_NAME}}': kebab,
     '{{PROJECT_SLUG}}': slug,
@@ -86,15 +92,15 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
     '{{API_URL}}': apiUrl,
     '{{EAS_PROJECT_ID}}': easProjectId,
     '{{PORT_OFFSET}}': String(portOffset),
-  });
+  }, opts.sharedDir ?? path.join(destDir, 'packages', 'shared'));
 
-  // 5. Create .env from .env.example so the app runs out of the box
+  // 4. Create .env from .env.example so the app runs out of the box
   createDotEnv(destDir, apiUrl);
 
-  // 6. Clean up template artifacts
-  cleanupArtifacts(destDir);
+  // 5. Clean up template artifacts
+  cleanupArtifacts(destDir, Boolean(opts.sharedDir));
 
-  // 7. Git init
+  // 6. Git init
   if (initGit) {
     initGitRepo(destDir);
   }
@@ -126,17 +132,20 @@ async function cloneTemplate(destDir: string): Promise<void> {
   spinner.succeed('Template cloned');
 }
 
-// ─── Step 2: Strip bundled packages/shared/ ──────────────────────────────────
+// ─── Step 2: Shared package of a larger project ─────────────────────────────
 
-function stripBundledShared(destDir: string): void {
-  const sharedDir = path.join(destDir, 'packages');
-  if (exists(sharedDir)) {
-    safeRmDir(sharedDir);
-    logOk('Stripped bundled packages/shared/ (orchestrator provides this)');
+function moveSharedPackage(destDir: string, sharedDir: string): void {
+  if (path.resolve(sharedDir) !== path.resolve(destDir, '..', 'packages', 'shared')) {
+    throw new Error(`--shared-dir must be packages/shared next to the app, got "${sharedDir}"`);
   }
+  if (exists(sharedDir)) {
+    throw new Error(`Directory "${sharedDir}" already exists.`);
+  }
+  fs.mkdirSync(path.dirname(sharedDir), { recursive: true });
+  fs.renameSync(path.join(destDir, 'packages', 'shared'), sharedDir);
+  safeRmDir(path.join(destDir, 'packages'));
+  logOk('packages/shared/ — moved next to the app');
 }
-
-// ─── Step 3: Adjust @shared/* paths to monorepo-relative ────────────────────
 
 /**
  * The template has @shared/* pointing to ./packages/shared/src/* (self-contained).
@@ -208,11 +217,12 @@ function adjustSharedPaths(destDir: string): void {
   }
 }
 
-// ─── Step 4: Token replacement ───────────────────────────────────────────────
+// ─── Step 3: Token replacement ───────────────────────────────────────────────
 
 function replaceTokens(
   destDir: string,
   tokens: Record<string, string>,
+  sharedDir: string,
 ): void {
   logStep('Replacing template tokens');
 
@@ -223,10 +233,10 @@ function replaceTokens(
     '.env.example',
     'src/navigation/linking.ts',
     'README.md',
-  ];
+  ].map(relPath => path.join(destDir, relPath));
+  targetFiles.push(path.join(sharedDir, 'package.json'));
 
-  for (const relPath of targetFiles) {
-    const absPath = path.join(destDir, relPath);
+  for (const absPath of targetFiles) {
     if (!exists(absPath)) continue;
 
     let content = readText(absPath);
@@ -241,12 +251,12 @@ function replaceTokens(
 
     if (changed) {
       writeText(absPath, content);
-      logOk(relPath);
+      logOk(path.relative(destDir, absPath));
     }
   }
 }
 
-// ─── Step 5: Create .env ─────────────────────────────────────────────────────
+// ─── Step 4: Create .env ─────────────────────────────────────────────────────
 
 function createDotEnv(destDir: string, apiUrl: string): void {
   const examplePath = path.join(destDir, '.env.example');
@@ -263,9 +273,9 @@ function createDotEnv(destDir: string, apiUrl: string): void {
   }
 }
 
-// ─── Step 6: Cleanup ────────────────────────────────────────────────────────
+// ─── Step 5: Cleanup ────────────────────────────────────────────────────────
 
-function cleanupArtifacts(destDir: string): void {
+function cleanupArtifacts(destDir: string, inLargerProject: boolean): void {
   // Remove .git from clone
   safeRmDir(path.join(destDir, '.git'));
 
@@ -274,6 +284,8 @@ function cleanupArtifacts(destDir: string): void {
   if (exists(lockPath)) {
     fs.unlinkSync(lockPath);
   }
+
+  if (!inLargerProject) return;
 
   // Remove README (project root has its own)
   const readmePath = path.join(destDir, 'README.md');
@@ -288,7 +300,7 @@ function cleanupArtifacts(destDir: string): void {
   }
 }
 
-// ─── Step 7: Git init ────────────────────────────────────────────────────────
+// ─── Step 6: Git init ────────────────────────────────────────────────────────
 
 function initGitRepo(destDir: string): void {
   const gitResult = exec('git init', destDir);
