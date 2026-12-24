@@ -1,5 +1,11 @@
 # @nimoh-digital-solutions/stylelint-config
 
+## 1.0.5
+
+### Patch Changes
+
+- 8c6d87e: Turn off `at-rule-prelude-no-invalid`. With the newest css-tree it reports every Sass `@mixin` and `@function`.
+
 ## 1.0.4
 
 ### Patch Changes
