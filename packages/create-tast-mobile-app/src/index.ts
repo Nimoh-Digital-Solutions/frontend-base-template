@@ -31,6 +31,7 @@ async function main(): Promise<void> {
   const argPortOffset = parseNumericFlag(args, '--port-offset');
   const argSharedDir = parseFlag(args, '--shared-dir');
   const sharedDir = argSharedDir ? path.resolve(argSharedDir) : undefined;
+  const templateRef = parseFlag(args, '--template-ref');
   const argName = args.find(a => !a.startsWith('-') && !isValueOfFlag(args, a))?.trim();
 
   // Non-interactive mode
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
         portOffset: argPortOffset ?? 0,
         initGit: !noGitFlag,
         sharedDir,
+        templateRef,
       });
     } catch (err) {
       logError(err instanceof Error ? err.message : String(err));
@@ -120,6 +122,7 @@ async function main(): Promise<void> {
       portOffset,
       initGit: !noGitFlag,
       sharedDir,
+      templateRef,
     });
   } catch (err) {
     logError(err instanceof Error ? err.message : String(err));
@@ -159,6 +162,7 @@ function printHelp(): void {
     --port-offset <n> Port offset for API URL (default: 0)
     --shared-dir <d>  Put the shared types here: packages/shared next to the
                       app, for a project that also has a web app
+    --template-ref <r> Branch or tag of the template (default: main)
     --help, -h        Show this help
     --version, -v     Show version
 

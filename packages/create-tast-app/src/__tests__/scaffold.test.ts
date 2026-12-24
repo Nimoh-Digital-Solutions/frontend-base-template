@@ -318,6 +318,27 @@ describe('scaffold — integration', () => {
   });
 });
 
+describe('scaffold — template version', () => {
+  it('uses the requested version and records its commit', async () => {
+    const { exec, execAsync } = await import('../utils.js');
+    let commit = '';
+    vi.mocked(execAsync).mockImplementationOnce(async (cmd: string, cwd: string) => {
+      expect(cmd).toContain('--branch "v2"');
+      fs.mkdirSync(path.join(cwd, 'my-app'));
+      const git = 'git -c user.name=t -c user.email=t@example.com';
+      exec(`git init -q && ${git} commit -q --allow-empty -m x`, destDir);
+      commit = exec('git rev-parse HEAD', destDir).output;
+      return { success: true, output: '' };
+    });
+
+    await scaffold(defaultOpts({ templateRef: 'v2', noGit: true }));
+
+    const record = JSON.parse(fs.readFileSync(path.join(destDir, '.nimoh-template.json'), 'utf-8'));
+    expect(commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(record.commit).toBe(commit);
+  });
+});
+
 // ─── Feature removal ─────────────────────────────────────────────────────────
 
 describe('scaffold — Docker disabled', () => {

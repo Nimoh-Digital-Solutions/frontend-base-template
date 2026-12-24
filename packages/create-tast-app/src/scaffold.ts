@@ -53,6 +53,8 @@ export interface ScaffoldOptions {
   brandTertiary?: string;
   /** Skip git init + initial commit (useful when embedded in a monorepo scaffolder). */
   noGit?: boolean;
+  /** Branch or tag of the template to start from. Default: its main branch. */
+  templateRef?: string | undefined;
 }
 
 // ─── Main entry ──────────────────────────────────────────────────────────────
@@ -82,7 +84,9 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
   const { appName, description, destDir, enableTailwind, enablePwa, enableDocker, enableHusky, portOffset } = opts;
 
   // 1. Clone template
-  await cloneTemplate(destDir);
+  await cloneTemplate(destDir, opts.templateRef);
+
+  recordTemplate(destDir);
 
   // 2. Strip git history (fresh start)
   safeRmDir(path.join(destDir, '.git'));
@@ -172,7 +176,7 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
 
 // ─── Clone ───────────────────────────────────────────────────────────────────
 
-async function cloneTemplate(destDir: string): Promise<void> {
+async function cloneTemplate(destDir: string, ref?: string): Promise<void> {
   // Pre-flight: verify git is available
   if (!commandExists('git')) {
     throw new Error(
@@ -185,7 +189,7 @@ async function cloneTemplate(destDir: string): Promise<void> {
   const spinner = createSpinner('Cloning template…');
 
   const result = await execAsync(
-    `git clone --depth 1 ${TEMPLATE_REPO} "${path.basename(destDir)}"`,
+    `git clone --depth 1${ref ? ` --branch "${ref}"` : ''} ${TEMPLATE_REPO} "${path.basename(destDir)}"`,
     path.dirname(destDir),
   );
 
@@ -195,6 +199,21 @@ async function cloneTemplate(destDir: string): Promise<void> {
   }
 
   spinner.succeed('Template cloned');
+}
+
+/**
+ * Record which template version the project started from. To see what changed
+ * since: git diff <commit> main, in a clone of the template.
+ */
+function recordTemplate(destDir: string): void {
+  const head = exec('git rev-parse HEAD', destDir);
+  if (!head.success) return;
+  writeJson(path.join(destDir, '.nimoh-template.json'), {
+    template: TEMPLATE_REPO,
+    commit: head.output.trim(),
+    createdAt: new Date().toISOString().slice(0, 10),
+  });
+  logOk('.nimoh-template.json — records the template version');
 }
 
 // ─── Token replacement ───────────────────────────────────────────────────────

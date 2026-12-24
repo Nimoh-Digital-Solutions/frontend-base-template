@@ -36,6 +36,8 @@ async function main(): Promise<void> {
   const noGitFlag = args.includes('--no-git');
   // --port-offset <n> — allows callers (e.g. create-nimoh-app) to pre-set the offset
   const argPortOffset = parseNumericFlag(args, '--port-offset');
+  // --template-ref <r> — branch or tag of the template (default: main)
+  const templateRef = parseFlag(args, '--template-ref');
   // First positional arg (not a flag) is the app name
   const argName = args.find(a => !a.startsWith('-') && !isValueOfFlag(args, a))?.trim();
 
@@ -59,6 +61,7 @@ async function main(): Promise<void> {
         enableHusky: true,
         portOffset: argPortOffset ?? 0,
         noGit: noGitFlag,
+        templateRef,
       });
     } catch (err) {
       logError(err instanceof Error ? err.message : String(err));
@@ -212,6 +215,7 @@ async function main(): Promise<void> {
       brandSecondary: answers.brandSecondary?.trim() || undefined,
       brandTertiary: answers.brandTertiary?.trim() || undefined,
       noGit: noGitFlag,
+      templateRef,
     });
   } catch (err) {
     logError(err instanceof Error ? err.message : String(err));
@@ -337,6 +341,11 @@ function printNextSteps(appName: string, pm: PackageManager, installed: boolean,
  * Parse a numeric flag like `--port-offset 100` from argv.
  * Returns the number or undefined if not present.
  */
+function parseFlag(args: string[], flag: string): string | undefined {
+  const idx = args.indexOf(flag);
+  return idx === -1 ? undefined : args[idx + 1];
+}
+
 function parseNumericFlag(args: string[], flag: string): number | undefined {
   const idx = args.indexOf(flag);
   if (idx === -1 || idx + 1 >= args.length) return undefined;

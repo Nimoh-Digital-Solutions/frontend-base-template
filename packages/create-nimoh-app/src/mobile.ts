@@ -3,7 +3,7 @@ import fs from 'fs';
 import { createSpinner } from './spinner.js';
 import { execAsync, exists, logError, logInfo, logOk, logStep } from './utils.js';
 
-const MOBILE_PKG = '@nimoh-digital-solutions/create-tast-mobile-app';
+const MOBILE_PKG = '@nimoh-digital-solutions/create-tast-mobile-app@latest';
 
 export interface MobileOptions {
   projectName: string;

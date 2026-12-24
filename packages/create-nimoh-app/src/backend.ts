@@ -17,6 +17,12 @@ import {
 } from './utils.js';
 import { getPythonCommand } from './prereqs.js';
 
+/**
+ * The web and mobile templates rely on the API of these versions, so an older or
+ * a next major version would give a project whose parts do not fit together.
+ */
+const BACKEND_VERSION = '>=0.12,<1';
+
 export interface BackendOptions {
   projectName: string;
   portOffset: number;
@@ -55,7 +61,7 @@ export async function scaffoldBackend(opts: BackendOptions): Promise<void> {
   const pip = venvBin(venvDir, 'pip');
   const installSpinner = createSpinner('Installing nimoh-be-django-base[cli]…');
   const installResult = await execAsync(
-    `"${pip}" install "nimoh-be-django-base[cli]"`,
+    `"${pip}" install "nimoh-be-django-base[cli]${BACKEND_VERSION}"`,
     backendDir,
   );
   if (!installResult.success) {

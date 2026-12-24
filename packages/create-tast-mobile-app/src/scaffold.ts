@@ -37,7 +37,9 @@ export interface ScaffoldOptions {
    * project. Must be `packages/shared` next to the app, where the web app looks
    * too. Left out, the app keeps its own copy in `packages/shared`.
    */
-  sharedDir?: string;
+  sharedDir?: string | undefined;
+  /** Branch or tag of the template to start from. Default: its main branch. */
+  templateRef?: string | undefined;
 }
 
 /**
@@ -76,7 +78,9 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
   const apiUrl = `http://localhost:${8000 + portOffset}/api/v1`;
 
   // 1. Clone template
-  await cloneTemplate(destDir);
+  await cloneTemplate(destDir, opts.templateRef);
+
+  recordTemplate(destDir);
 
   // 2. Shared package
   if (opts.sharedDir) {
@@ -110,7 +114,7 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
 
 // ─── Step 1: Clone ───────────────────────────────────────────────────────────
 
-async function cloneTemplate(destDir: string): Promise<void> {
+async function cloneTemplate(destDir: string, ref?: string): Promise<void> {
   logStep('Cloning react-native-base-template');
 
   const parentDir = path.dirname(destDir);
@@ -119,7 +123,7 @@ async function cloneTemplate(destDir: string): Promise<void> {
   const spinner = createSpinner('Downloading template…');
 
   const result = await execAsync(
-    `git clone --depth 1 "${TEMPLATE_REPO}" "${dirName}"`,
+    `git clone --depth 1${ref ? ` --branch "${ref}"` : ''} "${TEMPLATE_REPO}" "${dirName}"`,
     parentDir,
   );
 
@@ -130,6 +134,21 @@ async function cloneTemplate(destDir: string): Promise<void> {
   }
 
   spinner.succeed('Template cloned');
+}
+
+/**
+ * Record which template version the project started from. To see what changed
+ * since: git diff <commit> main, in a clone of the template.
+ */
+function recordTemplate(destDir: string): void {
+  const head = exec('git rev-parse HEAD', destDir);
+  if (!head.success) return;
+  writeJson(path.join(destDir, '.nimoh-template.json'), {
+    template: TEMPLATE_REPO,
+    commit: head.output.trim(),
+    createdAt: new Date().toISOString().slice(0, 10),
+  });
+  logOk('.nimoh-template.json — records the template version');
 }
 
 // ─── Step 2: Shared package of a larger project ─────────────────────────────
