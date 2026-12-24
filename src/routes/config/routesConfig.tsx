@@ -1,10 +1,11 @@
 import { lazy, type ReactElement,Suspense } from 'react';
-import { RouteObject } from 'react-router-dom';
+import { Outlet, RouteObject } from 'react-router-dom';
 
 import ProtectedRoute from '@components/common/ProtectedRoute/ProtectedRoute';
 import { PageLoader } from '@components/ui/PageLoader';
 import { AppLayout } from '@layouts';
 
+import { RouteError } from '../RouteError';
 import { PATHS, routeMetadata } from './paths';
 
 // Re-export PATHS and routeMetadata so existing imports from '@routes' / './config' still work
@@ -66,7 +67,7 @@ const ProtectedPage = ({ component: Component }: { component: React.LazyExoticCo
   </ProtectedRoute>
 );
 
-export const routes: RouteObject[] = [
+const appRoutes: RouteObject[] = [
   // ---------------------------------------------------------------------------
   // Auth route group
   // Full-screen split-panel pages — no AppLayout shell (no Header / Footer).
@@ -136,3 +137,7 @@ export const routes: RouteObject[] = [
   },
 ];
 
+/** All routes. An error while showing any of them ends up in `RouteError`. */
+export const routes: RouteObject[] = [
+  { element: <Outlet />, errorElement: <RouteError />, children: appRoutes },
+];
