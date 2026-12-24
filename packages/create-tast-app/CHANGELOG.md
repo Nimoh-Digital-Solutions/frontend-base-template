@@ -1,5 +1,16 @@
 # @nimoh-digital-solutions/create-tast-app
 
+## 1.9.0
+
+### Minor Changes
+
+- f33d62a: New projects record the template commit they started from in `.nimoh-template.json`, so you can see what changed in the template since. `--template-ref` starts from another branch or tag. `create-nimoh-app` installs a backend version that fits the templates and always runs the newest scaffolders.
+
+### Patch Changes
+
+- 16757fa: Stop asking for an `NPM_TOKEN`. The packages are public, and Docker never used it.
+- 86935d9: New projects no longer contain the `auth-app` prototype, `PACKAGE_REVIEW.md`, and the author and license of the template.
+
 ## 1.8.3
 
 ### Patch Changes
