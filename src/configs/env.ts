@@ -74,7 +74,10 @@ const envSchema = z.object({
 // Parse once at module load time. Parse errors surface immediately in the
 // browser console (dev) or Vite's build output (production), before any
 // component tries to use APP_CONFIG.
-const _result = envSchema.safeParse(import.meta.env);
+// An empty value (`VITE_API_URL=`) means "not set", as in .env.example and CI.
+const _result = envSchema.safeParse(
+  Object.fromEntries(Object.entries(import.meta.env).filter(([, value]) => value !== '')),
+);
 
 if (!_result.success) {
   const messages = _result.error.issues
