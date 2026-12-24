@@ -94,7 +94,7 @@ export function AuthPage() {
   // ── Register logic ─────────────────────────────────────────────────────
   const handleRegisterSubmit = async (payload: RegisterPayload) => {
     await authService.register(payload);
-    void navigate(PATHS.LOGIN, { replace: true, state: { registered: true } });
+    void navigate(PATHS.VERIFY_EMAIL, { replace: true, state: { email: payload.email } });
   };
 
   // ── Forgot password logic ──────────────────────────────────────────────

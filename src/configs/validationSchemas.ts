@@ -83,6 +83,20 @@ export const createEmailSchema = (t: TFunction) => z.object({ email: emailAddres
 
 export type EmailFormValues = z.infer<ReturnType<typeof createEmailSchema>>;
 
+/** New password from the link in the reset email. */
+export const createResetPasswordSchema = (t: TFunction) =>
+  z
+    .object({
+      new_password: newPassword(t),
+      new_password_confirm: z.string().min(1, t('validation.passwordConfirmRequired')),
+    })
+    .refine(data => data.new_password === data.new_password_confirm, {
+      message: t('validation.passwordMismatch'),
+      path: ['new_password_confirm'],
+    });
+
+export type ResetPasswordFormValues = z.infer<ReturnType<typeof createResetPasswordSchema>>;
+
 /** Second sign-in step: six digits, or a backup code. */
 export const createTwoFactorSchema = (t: TFunction) =>
   z.object({ code: z.string().trim().min(1, t('auth.twoFactor.codeRequired')) });

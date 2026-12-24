@@ -9,6 +9,7 @@ import type {
   RefreshResponse,
   RegisterPayload,
   RegisterResponse,
+  SignInResponse,
 } from '../types/auth.types';
 
 /**
@@ -111,11 +112,25 @@ export const authService = {
     token: string,
     newPassword: string,
   ): Promise<void> {
-    await http.post(API.auth.passwordResetConfirm, {
-      uid,
-      token,
-      new_password: newPassword,
-      new_password_confirm: newPassword,
-    });
+    await http.post(
+      API.auth.passwordResetConfirm(uid, token),
+      { new_password: newPassword, new_password_confirm: newPassword },
+      FORM_REQUEST,
+    );
+  },
+
+  /** Send the verification email again. Succeeds for unknown addresses too. */
+  async resendVerification(email: string): Promise<void> {
+    await http.post(API.auth.emailResend, { email }, FORM_REQUEST);
+  },
+
+  /** Sign in with the one-time token from an email or social sign-in link. */
+  async exchangeToken(exchangeToken: string): Promise<SignInResponse> {
+    const { data } = await http.post<SignInResponse>(
+      API.auth.exchangeToken,
+      { exchange_token: exchangeToken },
+      FORM_REQUEST,
+    );
+    return data;
   },
 };

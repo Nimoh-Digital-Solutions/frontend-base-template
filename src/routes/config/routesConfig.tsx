@@ -32,6 +32,22 @@ const AuthRoutesWrapper = lazy(() =>
   import('@features/auth').then(m => ({ default: m.AuthRoutesWrapper }))
 );
 
+const VerifyEmailPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.VerifyEmailPage }))
+);
+
+const EmailVerifiedPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.EmailVerifiedPage }))
+);
+
+const VerifyErrorPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.VerifyErrorPage }))
+);
+
+const ResetPasswordPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.ResetPasswordPage }))
+);
+
 const SettingsPage = lazy(() => import('@pages/SettingsPage/SettingsPage'));
 
 /** Convenience wrapper: lazy page inside Suspense. */
@@ -79,6 +95,12 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  // Pages opened from an email. Outside the wrapper above, because the link has to
+  // work for someone who is still signed in as well.
+  { path: PATHS.VERIFY_EMAIL, element: <LazyPage component={VerifyEmailPage} /> },
+  { path: PATHS.EMAIL_VERIFIED, element: <LazyPage component={EmailVerifiedPage} /> },
+  { path: PATHS.VERIFY_ERROR, element: <LazyPage component={VerifyErrorPage} /> },
+  { path: PATHS.PASSWORD_RESET_CONFIRM, element: <LazyPage component={ResetPasswordPage} /> },
   // ---------------------------------------------------------------------------
   // App route group
   // Standard pages wrapped in AppLayout (Header + Footer + skip link).

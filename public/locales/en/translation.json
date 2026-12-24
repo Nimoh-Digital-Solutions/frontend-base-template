@@ -80,6 +80,29 @@
       "codeRequired": "Enter the verification code",
       "submit": "Verify",
       "loading": "Verifying…"
+    },
+    "verifyEmail": {
+      "title": "Check your email",
+      "body": "We sent you a link to confirm your email address. Open it to finish creating your account.",
+      "resend": "Send the email again",
+      "resent": "If this address still needs to be confirmed, a new email is on its way."
+    },
+    "verifyError": {
+      "title": "This link no longer works",
+      "body": "It has expired or was already used. You can ask for a new one."
+    },
+    "emailVerified": {
+      "title": "Email address confirmed",
+      "body": "Your account is ready. Sign in to continue."
+    },
+    "resetPassword": {
+      "title": "Choose a new password",
+      "subtitle": "Use at least {{min}} characters. A few random words work well.",
+      "newPasswordLabel": "New password",
+      "submit": "Save new password",
+      "requestNew": "Request a new link",
+      "doneTitle": "Password changed",
+      "doneBody": "You have been signed out on all devices. Sign in with your new password."
     }
   },
   "home": {

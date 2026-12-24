@@ -39,7 +39,8 @@ export const API = {
     emailVerify: `${AUTH}/email/verify/`,
     emailResend: `${AUTH}/email/resend/`,
     passwordReset: `${AUTH}/password/reset/`,
-    passwordResetConfirm: `${AUTH}/password/reset/confirm/`,
+    passwordResetConfirm: (uid: string, token: string) =>
+      `${AUTH}/password/reset/confirm/${encodeURIComponent(uid)}/${encodeURIComponent(token)}/`,
     passwordChange: `${AUTH}/password/change/`,
     twoFactorVerify: `${AUTH}/2fa/verify/`,
     exchangeToken: `${AUTH}/exchange-token/`,

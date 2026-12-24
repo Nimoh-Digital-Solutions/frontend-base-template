@@ -80,6 +80,29 @@
       "codeRequired": "Saisissez le code de vérification",
       "submit": "Vérifier",
       "loading": "Vérification…"
+    },
+    "verifyEmail": {
+      "title": "Consultez vos e-mails",
+      "body": "Nous vous avons envoyé un lien pour confirmer votre adresse e-mail. Ouvrez-le pour terminer la création de votre compte.",
+      "resend": "Renvoyer l'e-mail",
+      "resent": "Si cette adresse doit encore être confirmée, un nouvel e-mail est en route."
+    },
+    "verifyError": {
+      "title": "Ce lien ne fonctionne plus",
+      "body": "Il a expiré ou a déjà été utilisé. Vous pouvez en demander un nouveau."
+    },
+    "emailVerified": {
+      "title": "Adresse e-mail confirmée",
+      "body": "Votre compte est prêt. Connectez-vous pour continuer."
+    },
+    "resetPassword": {
+      "title": "Choisissez un nouveau mot de passe",
+      "subtitle": "Utilisez au moins {{min}} caractères. Quelques mots au hasard conviennent bien.",
+      "newPasswordLabel": "Nouveau mot de passe",
+      "submit": "Enregistrer",
+      "requestNew": "Demander un nouveau lien",
+      "doneTitle": "Mot de passe modifié",
+      "doneBody": "Vous avez été déconnecté de tous vos appareils. Connectez-vous avec votre nouveau mot de passe."
     }
   },
   "home": {

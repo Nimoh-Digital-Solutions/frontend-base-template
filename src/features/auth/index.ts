@@ -22,6 +22,10 @@ export {
   csrfRequestInterceptor,
 } from './interceptors/authInterceptors';
 export { AuthPage } from './pages/AuthPage';
+export { EmailVerifiedPage } from './pages/EmailVerifiedPage';
+export { ResetPasswordPage } from './pages/ResetPasswordPage';
+export { VerifyEmailPage } from './pages/VerifyEmailPage';
+export { VerifyErrorPage } from './pages/VerifyErrorPage';
 export { authService } from './services/auth.service';
 export type { AuthStore } from './stores/authStore';
 export { getCsrfToken, setCsrfToken,useAuthStore } from './stores/authStore';
