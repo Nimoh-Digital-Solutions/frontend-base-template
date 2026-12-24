@@ -9,6 +9,11 @@
     "tast"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Nimoh-Digital-Solutions/frontend-base-template.git",
+    "directory": "packages/tast-utils"
+  },
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "access": "public",
