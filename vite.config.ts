@@ -66,6 +66,8 @@ export default defineConfig(({ mode }) => {
     ],
 
     resolve: {
+      // packages/shared uses the zod of this app
+      dedupe: ['zod'],
       alias: {
         '@assets': path.resolve(__dirname, 'src/assets'),
         '@components': path.resolve(__dirname, 'src/components'),
