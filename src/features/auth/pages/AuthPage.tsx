@@ -11,6 +11,7 @@ import { AuthSplitPanel } from '../components/AuthSplitPanel/AuthSplitPanel';
 import { ForgotPasswordForm } from '../components/ForgotPasswordForm/ForgotPasswordForm';
 import { LoginForm } from '../components/LoginForm/LoginForm';
 import { RegisterForm } from '../components/RegisterForm/RegisterForm';
+import { TwoFactorForm } from '../components/TwoFactorForm/TwoFactorForm';
 import { useAuth } from '../hooks/useAuth';
 import { authService } from '../services/auth.service';
 import type { LoginPayload, RegisterPayload } from '../types/auth.types';
@@ -71,16 +72,23 @@ export function AuthPage() {
   };
 
   // ── Login logic ────────────────────────────────────────────────────────
-  const { login, isLoading, error } = useAuth();
+  const { login, verifyTwoFactor, cancelTwoFactor, twoFactorChallenge, isLoading, error } =
+    useAuth();
   const returnUrl = (location.state as { returnUrl?: string } | null)?.returnUrl;
+
+  const goToApp = () => void navigate(returnUrl ?? PATHS.HOME, { replace: true });
 
   const handleLoginSubmit = async (payload: LoginPayload) => {
     try {
-      await login(payload);
-      void navigate(returnUrl ?? PATHS.HOME, { replace: true });
+      if ((await login(payload)) === 'signed_in') goToApp();
     } catch {
       // error is captured in the auth store's `error` state
     }
+  };
+
+  const handleTwoFactorSubmit = async (code: string) => {
+    await verifyTwoFactor(code);
+    goToApp();
   };
 
   // ── Register logic ─────────────────────────────────────────────────────
@@ -138,13 +146,17 @@ export function AuthPage() {
               exit="exit"
               transition={formTransition}
             >
-              <LoginForm
-                onSubmit={handleLoginSubmit}
-                onToggle={() => navigateTo('register')}
-                onForgotPassword={() => navigateTo('forgot')}
-                isLoading={isLoading}
-                serverError={error}
-              />
+              {twoFactorChallenge ? (
+                <TwoFactorForm onSubmit={handleTwoFactorSubmit} onBack={cancelTwoFactor} />
+              ) : (
+                <LoginForm
+                  onSubmit={handleLoginSubmit}
+                  onToggle={() => navigateTo('register')}
+                  onForgotPassword={() => navigateTo('forgot')}
+                  isLoading={isLoading}
+                  serverError={error}
+                />
+              )}
             </motion.div>
           )}
           {view === 'register' && (

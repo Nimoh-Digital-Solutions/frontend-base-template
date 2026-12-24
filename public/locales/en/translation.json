@@ -72,6 +72,14 @@
       "successHint": "It may take a minute to arrive. Don't forget to check your spam folder.",
       "brandHeadline": "Recover Your Account",
       "brandTagline": "We'll help you regain access to your account in just a few steps."
+    },
+    "twoFactor": {
+      "title": "Two-step verification",
+      "subtitle": "Enter the code from your authenticator app, or one of your backup codes.",
+      "codeLabel": "Verification code",
+      "codeRequired": "Enter the verification code",
+      "submit": "Verify",
+      "loading": "Verifying…"
     }
   },
   "home": {

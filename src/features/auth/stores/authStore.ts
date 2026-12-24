@@ -13,6 +13,7 @@ import type {
   LoginPayload,
   LoginResponse,
   RefreshResponse,
+  SignInResponse,
 } from '../types/auth.types';
 
 // ---------------------------------------------------------------------------
@@ -75,6 +76,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
   isAuthenticated: false,
   isLoading: false,
   error: null,
+  twoFactorChallenge: null,
 
   // -- Actions --------------------------------------------------------------
 
@@ -86,6 +88,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       isAuthenticated: true,
       isLoading: false,
       error: null,
+      twoFactorChallenge: null,
     });
     // Set Sentry user context for error attribution
     void import('@configs/sentry').then(({ setSentryUser }) => {
@@ -103,6 +106,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       isAuthenticated: false,
       isLoading: false,
       error: null,
+      twoFactorChallenge: null,
     });
     // Clear Sentry user context on deauth
     void import('@configs/sentry').then(({ setSentryUser }) => {
@@ -117,19 +121,40 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       // authStore → http → auth interceptor → authStore
       const { http } = await import('@services');
 
-      const { data } = await http.post<LoginResponse>(
+      const { data } = await http.post<SignInResponse>(
         API.auth.login,
         credentials,
         // The form shows the error itself
         { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } },
       );
 
-      get().setAuth(data.access_token, data.user);
+      return get().completeSignIn(data);
     } catch (error: unknown) {
       set({ isLoading: false, error: getHttpErrorMessage(error, 'Login failed') });
       throw error;
     }
   },
+
+  completeSignIn: (response: SignInResponse) => {
+    if ('two_factor_required' in response) {
+      set({ twoFactorChallenge: response.challenge_token, isLoading: false, error: null });
+      return 'two_factor_required';
+    }
+    get().setAuth(response.access_token, response.user);
+    return 'signed_in';
+  },
+
+  verifyTwoFactor: async (code: string) => {
+    const { http } = await import('@services');
+    const { data } = await http.post<LoginResponse>(
+      API.auth.twoFactorVerify,
+      { challenge_token: get().twoFactorChallenge, code },
+      { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } },
+    );
+    get().setAuth(data.access_token, data.user);
+  },
+
+  cancelTwoFactor: () => set({ twoFactorChallenge: null, error: null }),
 
   logout: async () => {
     set({ isLoading: true });

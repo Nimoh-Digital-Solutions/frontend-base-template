@@ -35,4 +35,7 @@ export type {
   RefreshResponse,
   RegisterPayload,
   RegisterResponse,
+  SignInResponse,
+  SignInResult,
+  TwoFactorChallenge,
 } from './types/auth.types';

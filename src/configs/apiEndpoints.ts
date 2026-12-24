@@ -41,6 +41,7 @@ export const API = {
     passwordReset: `${AUTH}/password/reset/`,
     passwordResetConfirm: `${AUTH}/password/reset/confirm/`,
     passwordChange: `${AUTH}/password/change/`,
+    twoFactorVerify: `${AUTH}/2fa/verify/`,
     exchangeToken: `${AUTH}/exchange-token/`,
     sessions: {
       list: `${AUTH}/sessions/`,

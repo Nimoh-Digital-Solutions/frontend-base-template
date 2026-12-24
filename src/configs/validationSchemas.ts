@@ -83,6 +83,12 @@ export const createEmailSchema = (t: TFunction) => z.object({ email: emailAddres
 
 export type EmailFormValues = z.infer<ReturnType<typeof createEmailSchema>>;
 
+/** Second sign-in step: six digits, or a backup code. */
+export const createTwoFactorSchema = (t: TFunction) =>
+  z.object({ code: z.string().trim().min(1, t('auth.twoFactor.codeRequired')) });
+
+export type TwoFactorFormValues = z.infer<ReturnType<typeof createTwoFactorSchema>>;
+
 // ---------------------------------------------------------------------------
 // Add domain-specific schemas below
 // ---------------------------------------------------------------------------

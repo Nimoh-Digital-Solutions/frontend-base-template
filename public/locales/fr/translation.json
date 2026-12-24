@@ -72,6 +72,14 @@
       "successHint": "Il peut mettre une minute à arriver. Pensez à vérifier vos courriers indésirables.",
       "brandHeadline": "Récupérez votre compte",
       "brandTagline": "Nous vous aidons à retrouver l'accès à votre compte en quelques étapes."
+    },
+    "twoFactor": {
+      "title": "Vérification en deux étapes",
+      "subtitle": "Saisissez le code de votre application d'authentification, ou l'un de vos codes de secours.",
+      "codeLabel": "Code de vérification",
+      "codeRequired": "Saisissez le code de vérification",
+      "submit": "Vérifier",
+      "loading": "Vérification…"
     }
   },
   "home": {
