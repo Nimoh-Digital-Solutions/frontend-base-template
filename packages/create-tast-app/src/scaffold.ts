@@ -235,6 +235,9 @@ function replaceTokens(destDir: string, appName: string, description: string): v
     // Remove the "private" field if publishing; keep it if not
     // Optionally init version to 0.1.0
     pkg['version'] = '0.1.0';
+    // The author and MIT license of the template are not those of the new app
+    delete pkg['author'];
+    delete pkg['license'];
 
     // Set workspaces to an EMPTY array rather than deleting the field.
     //
@@ -1268,7 +1271,7 @@ function cleanupGitignore(destDir: string): void {
 // ─── Template-only docs cleanup ──────────────────────────────────────────────
 
 /**
- * Removes markdown files that belong to the template repo itself and have
+ * Removes files that belong to the template repo itself and have
  * no meaning inside a freshly-scaffolded consumer app.
  */
 function cleanupTemplateDocs(destDir: string): void {
@@ -1276,6 +1279,10 @@ function cleanupTemplateDocs(destDir: string): void {
     'TEMPLATE_ANALYSIS.md',
     'REFACTORING.md',
     'GETTING_STARTED.md',
+    'PACKAGE_REVIEW.md',
+    'LICENSE',
+    // .nimoh-template.json says more
+    'TEMPLATE_VERSION',
   ];
 
   logStep('Removing template documentation files');
@@ -1285,6 +1292,11 @@ function cleanupTemplateDocs(destDir: string): void {
       logOk(`${f} — removed`);
       removed++;
     }
+  }
+  // Prototype of the sign-in pages, with its own package.json and lockfile
+  if (safeRmDir(path.join(destDir, 'auth-app'))) {
+    logOk('auth-app/ — removed');
+    removed++;
   }
   if (removed === 0) logInfo('No template docs found to remove');
 }
