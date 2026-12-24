@@ -7,7 +7,7 @@ import { beforeEach,describe, expect, it, vi } from 'vitest';
 
 import { server } from '../../../test/mocks/server';
 import { useAuthStore } from '../stores/authStore';
-import { LoginPage } from './LoginPage';
+import { AuthPage } from './AuthPage';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -23,11 +23,11 @@ function resetStore() {
   });
 }
 
-function renderLoginPage(initialEntries: string[] = ['/login']) {
+function renderAuthPage(initialEntries: string[] = ['/login']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<AuthPage />} />
         <Route path="/" element={<p>Home page</p>} />
         <Route path="/dashboard" element={<p>Dashboard page</p>} />
       </Routes>
@@ -39,14 +39,14 @@ function renderLoginPage(initialEntries: string[] = ['/login']) {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('LoginPage', () => {
+describe('AuthPage — sign in', () => {
   beforeEach(() => {
     resetStore();
     vi.clearAllMocks();
   });
 
   it('renders the sign-in heading and form', () => {
-    renderLoginPage();
+    renderAuthPage();
 
     expect(screen.getByRole('heading', { name: /sign in/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe('LoginPage', () => {
 
   it('successful login navigates to home page', async () => {
     const user = userEvent.setup();
-    renderLoginPage();
+    renderAuthPage();
 
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
     await user.type(screen.getByLabelText(/password/i), 'password123');
@@ -81,7 +81,7 @@ describe('LoginPage', () => {
     );
 
     const user = userEvent.setup();
-    renderLoginPage();
+    renderAuthPage();
 
     await user.type(screen.getByLabelText(/email/i), 'wrong@example.com');
     await user.type(screen.getByLabelText(/password/i), 'wrongpassword');
@@ -102,7 +102,7 @@ describe('LoginPage', () => {
         ]}
       >
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<AuthPage />} />
           <Route path="/" element={<p>Home page</p>} />
           <Route path="/dashboard" element={<p>Dashboard page</p>} />
         </Routes>

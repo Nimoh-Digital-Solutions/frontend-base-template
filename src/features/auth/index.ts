@@ -5,7 +5,7 @@
  * into sub-directories directly from outside this feature.
  *
  * @example
- * import { LoginPage, useAuth, useAuthStore, useInitAuth } from '@features/auth';
+ * import { AuthPage, useAuth, useAuthStore, useInitAuth } from '@features/auth';
  */
 export { AuthBranding } from './components/AuthBranding/AuthBranding';
 export { AuthRoutesWrapper } from './components/AuthRoutesWrapper/AuthRoutesWrapper';
@@ -22,9 +22,6 @@ export {
   csrfRequestInterceptor,
 } from './interceptors/authInterceptors';
 export { AuthPage } from './pages/AuthPage';
-export { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-export { LoginPage } from './pages/LoginPage';
-export { RegisterPage } from './pages/RegisterPage';
 export { authService } from './services/auth.service';
 export type { AuthStore } from './stores/authStore';
 export { getCsrfToken, setCsrfToken,useAuthStore } from './stores/authStore';
