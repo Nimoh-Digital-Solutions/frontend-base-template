@@ -5,7 +5,7 @@
  * These are used by the auth store, service layer, hooks, and form schemas.
  *
  * Types are aligned with the nimoh_base Django/DRF backend patterns:
- * - Login response: `{ access, expires_in, token_type, user }`
+ * - Login response: `{ access_token, expires_in, token_type, user }`
  * - Refresh handled via httpOnly cookie (browser-managed)
  * - CSRF token fetched from `GET /api/v1/auth/csrf/`
  * - User IDs are UUIDs (string)
@@ -61,17 +61,43 @@ export interface AuthUser {
  * The refresh token is set as an httpOnly cookie by the BE — not in the body.
  */
 export interface LoginResponse {
-  /** JWT access token. nimoh_base returns this as `access`. */
-  access: string;
+  access_token: string;
   expires_in: number;
   token_type: string;
   user: AuthUser;
 }
 
+/**
+ * `202` answer of every way to sign in when the account has two-factor
+ * authentication. Finish with `POST /api/v1/auth/2fa/verify/`.
+ */
+export interface TwoFactorChallenge {
+  two_factor_required: true;
+  challenge_token: string;
+  /** Seconds until the challenge expires. */
+  expires_in: number;
+}
+
+export type SignInResponse = LoginResponse | TwoFactorChallenge;
+
+/** What signing in led to. */
+export type SignInResult = 'signed_in' | 'two_factor_required';
+
+/**
+ * Response from `POST /api/v1/auth/register/`. Registering does not sign in: the
+ * user first has to open the link in the verification email.
+ */
+export interface RegisterResponse {
+  message: string;
+  user_id: string;
+  email: string;
+}
+
 /** Response from `POST /api/v1/auth/token/refresh/`. */
 export interface RefreshResponse {
-  /** JWT access token. nimoh_base returns this as `access`. */
-  access: string;
+  access_token?: string;
+  /** Older nimoh_base versions (before 0.12) only return this name here. */
+  access?: string;
   expires_in: number;
   token_type: string;
 }
@@ -99,12 +125,20 @@ export interface AuthState {
   isLoading: boolean;
   /** Human-readable error message from the last failed auth operation. */
   error: string | null;
+  /** Set while the user still has to enter a two-factor code. */
+  twoFactorChallenge: string | null;
 }
 
 /** Actions exposed by the Zustand auth store. */
 export interface AuthActions {
-  /** Authenticate with credentials. Stores token in memory, user in store. */
-  login: (credentials: LoginPayload) => Promise<void>;
+  /** Authenticate with credentials. The second step may still be needed. */
+  login: (credentials: LoginPayload) => Promise<SignInResult>;
+  /** Second step: finish signing in with a two-factor or backup code. */
+  verifyTwoFactor: (code: string) => Promise<void>;
+  /** Drop the pending second step. */
+  cancelTwoFactor: () => void;
+  /** Handle the answer of any endpoint that signs a user in. */
+  completeSignIn: (response: SignInResponse) => SignInResult;
   /** Invalidate session on BE and clear local state. */
   logout: () => Promise<void>;
   /** Attempt a silent token refresh using the httpOnly cookie. Returns success. */

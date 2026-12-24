@@ -48,6 +48,16 @@ describe('authRequestInterceptor', () => {
     expect(result.headers['Authorization']).toBe('Bearer tok_123');
   });
 
+  it('does not send the access token to the refresh endpoint', () => {
+    useAuthStore.setState({ accessToken: 'expired' });
+
+    const result = authRequestInterceptor(
+      makeContext({ url: 'https://api.example.com/api/v1/auth/token/refresh/' }),
+    ) as HttpRequestContext;
+
+    expect(result.headers['Authorization']).toBeUndefined();
+  });
+
   it('does not attach Authorization header when no token', () => {
     const ctx = makeContext();
     const result = authRequestInterceptor(ctx) as HttpRequestContext;
@@ -125,17 +135,17 @@ describe('authErrorInterceptor', () => {
 
     // Mock refreshToken to succeed
     const refreshSpy = vi.spyOn(useAuthStore.getState(), 'refreshToken')
-      .mockResolvedValueOnce(true);
-
-    // After refresh, store has new token
-    useAuthStore.setState({ accessToken: 'new_tok' });
+      .mockImplementationOnce(() => {
+        useAuthStore.setState({ accessToken: 'new_tok' });
+        return Promise.resolve(true);
+      });
 
     // Mock fetch for the retry
     const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(mockResponse));
 
     const error = new HttpError(401, { detail: 'Token expired' });
-    const ctx = makeContext({ method: 'GET' });
+    const ctx = makeContext({ headers: { Authorization: 'Bearer old_tok' } });
 
     const result = await authErrorInterceptor(error, ctx);
 
@@ -153,8 +163,51 @@ describe('authErrorInterceptor', () => {
       .mockResolvedValueOnce(false);
 
     const error = new HttpError(401, { detail: 'Expired' });
-    const ctx = makeContext();
+    const ctx = makeContext({ headers: { Authorization: 'Bearer old_tok' } });
 
     await expect(authErrorInterceptor(error, ctx)).rejects.toThrow('HTTP Error 401');
+  });
+
+  it('does not refresh when the request carried no access token', async () => {
+    const refreshSpy = vi.spyOn(useAuthStore.getState(), 'refreshToken');
+
+    await expect(
+      authErrorInterceptor(new HttpError(401, null), makeContext({ method: 'POST' })),
+    ).rejects.toThrow('HTTP Error 401');
+    expect(refreshSpy).not.toHaveBeenCalled();
+  });
+
+  it('only retries when another request already refreshed the token', async () => {
+    useAuthStore.setState({ accessToken: 'new_tok', isAuthenticated: true });
+    const refreshSpy = vi.spyOn(useAuthStore.getState(), 'refreshToken');
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await authErrorInterceptor(
+      new HttpError(401, null),
+      makeContext({ headers: { Authorization: 'Bearer old_tok' } }),
+    );
+
+    expect(refreshSpy).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({
+      headers: { Authorization: 'Bearer new_tok' },
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('sends a file upload again unchanged', async () => {
+    useAuthStore.setState({ accessToken: 'new_tok', isAuthenticated: true });
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const body = new FormData();
+    body.append('file', new Blob(['x']), 'x.txt');
+
+    await authErrorInterceptor(
+      new HttpError(401, null),
+      makeContext({ method: 'POST', headers: { Authorization: 'Bearer old_tok' }, body }),
+    );
+
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).body).toBe(body);
+    vi.unstubAllGlobals();
   });
 });

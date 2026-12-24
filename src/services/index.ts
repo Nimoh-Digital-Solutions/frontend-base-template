@@ -30,15 +30,13 @@ export {
 } from './errorHandlers';
 
 // WebSocket
+export { useUserEvents } from './useUserEvents';
 export type { UseWebSocketOptions, UseWebSocketReturn } from './useWebSocket';
 export { useWebSocket } from './useWebSocket';
 export { createWebSocket, WS_CLOSE_CODES } from './websocket';
 export type {
   WebSocketHandle,
   WebSocketOptions,
-  WsChunkMessage,
   WsCloseCode,
-  WsCompleteMessage,
-  WsErrorMessage,
   WsMessage,
 } from './websocket.types';

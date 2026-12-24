@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '@configs';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
@@ -13,7 +14,7 @@ describe('Footer', () => {
     render(<Footer />);
     const currentYear = new Date().getFullYear().toString();
     expect(screen.getByText(new RegExp(currentYear))).toBeInTheDocument();
-    expect(screen.getByText(/React Starter Kit/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(APP_CONFIG.appName))).toBeInTheDocument();
   });
 
   it('renders the translated rights text', () => {

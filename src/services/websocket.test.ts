@@ -4,6 +4,9 @@ import { createWebSocket } from './websocket';
 import type { WsMessage } from './websocket.types';
 import { WS_CLOSE_CODES } from './websocket.types';
 
+// Silence Sentry breadcrumb calls
+vi.mock('@configs/sentry', () => ({ addBreadcrumb: vi.fn() }));
+
 // ---------------------------------------------------------------------------
 // WebSocket mock
 // ---------------------------------------------------------------------------
@@ -46,10 +49,11 @@ class MockWebSocket {
 
   // -- Test helpers ----------------------------------------------------------
 
-  /** Simulate the server accepting the connection. */
-  simulateOpen(): void {
+  /** Simulate the connection opening, and by default the server accepting the token. */
+  simulateOpen(accept = true): void {
     this.readyState = MockWebSocket.OPEN;
     this.onopen?.(new Event('open'));
+    if (accept) this.simulateMessage({ type: 'auth.ok' });
   }
 
   /** Simulate a JSON message from the server. */
@@ -87,10 +91,6 @@ let mockInstances: MockWebSocket[] = [];
 beforeEach(() => {
   mockInstances = [];
   vi.stubGlobal('WebSocket', MockWebSocket);
-  // Silence Sentry breadcrumb calls
-  vi.mock('@configs/sentry', () => ({
-    addBreadcrumb: vi.fn(),
-  }));
 });
 
 afterEach(() => {
@@ -103,29 +103,68 @@ afterEach(() => {
 // ---------------------------------------------------------------------------
 
 describe('createWebSocket', () => {
-  it('connects to the URL with token appended as query param', () => {
-    createWebSocket({
-      url: 'wss://api.example.com/ws/stories/42/',
+  it('signs in with the first message and keeps the token out of the URL', () => {
+    const onOpen = vi.fn();
+    const handle = createWebSocket({
+      url: 'wss://api.example.com/ws/user/events/',
       token: 'jwt-token-123',
       onMessage: vi.fn(),
+      onOpen,
     });
+    const ws = mockInstances[0]!;
+    ws.simulateOpen(false);
+    handle.send({ type: 'too-early' });
 
-    expect(mockInstances).toHaveLength(1);
-    expect(mockInstances[0]?.url).toBe(
-      'wss://api.example.com/ws/stories/42/?token=jwt-token-123',
-    );
+    expect(ws.url).toBe('wss://api.example.com/ws/user/events/');
+    expect(ws.getSentMessages()).toEqual(['{"type":"auth","token":"jwt-token-123"}']);
+    expect(onOpen).not.toHaveBeenCalled();
+
+    ws.simulateMessage({ type: 'auth.ok' });
+    expect(onOpen).toHaveBeenCalledOnce();
   });
 
-  it('appends token with & when URL already has query params', () => {
+  it('uses the current token when it reconnects', () => {
+    vi.useFakeTimers();
+    let token = 'first';
     createWebSocket({
-      url: 'wss://api.example.com/ws/?foo=bar',
-      token: 'tok',
+      url: 'wss://localhost/ws/',
+      token: () => token,
       onMessage: vi.fn(),
+      baseDelay: 100,
     });
+    mockInstances[0]!.simulateOpen();
+    token = 'second';
+    mockInstances[0]!.simulateClose(1006);
+    vi.advanceTimersByTime(200);
+    mockInstances[1]!.simulateOpen();
 
-    expect(mockInstances[0]?.url).toBe(
-      'wss://api.example.com/ws/?foo=bar&token=tok',
-    );
+    expect(mockInstances[1]!.getSentMessages()).toEqual(['{"type":"auth","token":"second"}']);
+    vi.useRealTimers();
+  });
+
+  it('pings while connected, and hides the answers', () => {
+    vi.useFakeTimers();
+    const onMessage = vi.fn();
+    const handle = createWebSocket({ url: 'wss://localhost/ws/', token: 'tok', onMessage });
+    const ws = mockInstances[0]!;
+    ws.simulateOpen();
+    vi.advanceTimersByTime(30_000);
+    ws.simulateMessage({ type: 'pong' });
+
+    expect(ws.getSentMessages().slice(-1)[0]).toBe('{"type":"ping"}');
+    expect(onMessage).not.toHaveBeenCalled();
+    handle.close();
+    vi.useRealTimers();
+  });
+
+  it('does not reconnect with a token that was refused', () => {
+    vi.useFakeTimers();
+    createWebSocket({ url: 'wss://localhost/ws/', token: 'tok', onMessage: vi.fn() });
+    mockInstances[0]!.simulateClose(WS_CLOSE_CODES.NOT_AUTHENTICATED);
+    vi.advanceTimersByTime(30_000);
+
+    expect(mockInstances).toHaveLength(1);
+    vi.useRealTimers();
   });
 
   it('calls onMessage with parsed WsMessage on valid JSON', () => {
@@ -212,7 +251,7 @@ describe('createWebSocket', () => {
     ws.simulateOpen();
     handle.send({ action: 'ping' });
 
-    expect(ws.getSentMessages()).toEqual(['{"action":"ping"}']);
+    expect(ws.getSentMessages().slice(-1)[0]).toBe('{"action":"ping"}');
   });
 
   it('close() prevents auto-reconnect', () => {

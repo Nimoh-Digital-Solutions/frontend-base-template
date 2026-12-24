@@ -8,7 +8,6 @@ import { scaffoldBackend } from './backend.js';
 import { scaffoldFrontend } from './frontend.js';
 import { scaffoldMobile } from './mobile.js';
 import { createRootFiles } from './root-files.js';
-import { scaffoldSharedPackage } from './shared-package.js';
 import { patchSharedReferences } from './shared-patch.js';
 import fs from 'fs';
 import { commandExists, exec, execAsync, exists, logError, logInfo, logOk, logStep, mkdirp, toKebab } from './utils.js';
@@ -117,10 +116,8 @@ async function main(): Promise<void> {
     // 7. Scaffold frontend
     await scaffoldFrontend({ projectName, portOffset, projectRoot, nonInteractive: yesMode });
 
-    // 8. Mobile-specific extras: shared package, mobile app, cross-platform patches
+    // 8. Mobile app with the shared package, and the web app's access to it
     if (includeMobile) {
-      scaffoldSharedPackage(projectRoot, projectName);
-
       const mobileOk = await scaffoldMobile({ projectName, portOffset, projectRoot });
 
       if (mobileOk) {
@@ -330,7 +327,7 @@ function printSummary(
     console.log('');
     console.log('    Mobile:');
     console.log(`      cd ${projectName}/mobile`);
-    console.log('      npx expo start   # Scan QR or press i/a for simulators');
+    console.log('      yarn install && yarn ios   # or: yarn android');
   }
 
   console.log('');

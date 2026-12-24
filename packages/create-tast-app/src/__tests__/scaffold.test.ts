@@ -29,6 +29,8 @@ function fakeTemplate(dest: string): void {
         name: 'react-starter-kit',
         version: '1.0.0',
         private: true,
+        author: { name: 'Template Author' },
+        license: 'MIT',
         description:
           'A modern React starter kit with TypeScript, Vite, SCSS, and comprehensive tooling for building scalable applications',
         workspaces: ['packages/*'],
@@ -135,6 +137,11 @@ function fakeTemplate(dest: string): void {
   // Template docs
   fs.writeFileSync(path.join(dest, 'TEMPLATE_ANALYSIS.md'), '# Analysis');
   fs.writeFileSync(path.join(dest, 'REFACTORING.md'), '# Refactoring');
+  fs.writeFileSync(path.join(dest, 'PACKAGE_REVIEW.md'), '# Review');
+  fs.writeFileSync(path.join(dest, 'LICENSE'), 'MIT');
+  fs.writeFileSync(path.join(dest, 'TEMPLATE_VERSION'), '1.1.0');
+  fs.mkdirSync(path.join(dest, 'auth-app'));
+  fs.writeFileSync(path.join(dest, 'auth-app', 'package.json'), '{}');
 
   // yarn.lock (monorepo artifact)
   fs.writeFileSync(path.join(dest, 'yarn.lock'), '# monorepo lockfile');
@@ -311,10 +318,44 @@ describe('scaffold — integration', () => {
     expect(html).not.toContain('React Starter Kit');
   });
 
-  it('removes template docs', async () => {
+  it.each([
+    'TEMPLATE_ANALYSIS.md',
+    'REFACTORING.md',
+    'PACKAGE_REVIEW.md',
+    'LICENSE',
+    'TEMPLATE_VERSION',
+    'auth-app',
+  ])('leaves out %s, which is about the template', async (name) => {
     await scaffold(defaultOpts());
-    expect(fs.existsSync(path.join(destDir, 'TEMPLATE_ANALYSIS.md'))).toBe(false);
-    expect(fs.existsSync(path.join(destDir, 'REFACTORING.md'))).toBe(false);
+    expect(fs.existsSync(path.join(destDir, name))).toBe(false);
+  });
+
+  it('does not name the author of the template', async () => {
+    await scaffold(defaultOpts());
+    const pkg = JSON.parse(fs.readFileSync(path.join(destDir, 'package.json'), 'utf-8'));
+    expect(pkg).not.toHaveProperty('author');
+    expect(pkg).not.toHaveProperty('license');
+  });
+});
+
+describe('scaffold — template version', () => {
+  it('uses the requested version and records its commit', async () => {
+    const { exec, execAsync } = await import('../utils.js');
+    let commit = '';
+    vi.mocked(execAsync).mockImplementationOnce(async (cmd: string, cwd: string) => {
+      expect(cmd).toContain('--branch "v2"');
+      fs.mkdirSync(path.join(cwd, 'my-app'));
+      const git = 'git -c user.name=t -c user.email=t@example.com';
+      exec(`git init -q && ${git} commit -q --allow-empty -m x`, destDir);
+      commit = exec('git rev-parse HEAD', destDir).output;
+      return { success: true, output: '' };
+    });
+
+    await scaffold(defaultOpts({ templateRef: 'v2', noGit: true }));
+
+    const record = JSON.parse(fs.readFileSync(path.join(destDir, '.nimoh-template.json'), 'utf-8'));
+    expect(commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(record.commit).toBe(commit);
   });
 });
 

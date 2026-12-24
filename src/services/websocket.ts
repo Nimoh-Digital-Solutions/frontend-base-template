@@ -19,9 +19,14 @@ const DEFAULT_MAX_RETRIES = 5;
 /** Default base delay (ms) for exponential backoff. */
 const DEFAULT_BASE_DELAY = 1_000;
 
+/** How often to send a message, so that proxies don't close a quiet connection. */
+const PING_INTERVAL = 30_000;
+
 /** Close codes that should NOT trigger auto-reconnect. */
 const NON_RETRYABLE_CODES = new Set<number>([
   1000, // Normal closure
+  // The same token would be refused again. useWebSocket gets a new one first.
+  WS_CLOSE_CODES.NOT_AUTHENTICATED,
   WS_CLOSE_CODES.FORBIDDEN,
   WS_CLOSE_CODES.NOT_FOUND,
 ]);
@@ -61,22 +66,23 @@ function parseMessage(raw: unknown): WsMessage | null {
  * createWebSocket — low-level factory for managed WebSocket connections.
  *
  * Features:
- * - Appends JWT as `?token=` query parameter for Django Channels auth
- * - Parses incoming JSON into typed `WsMessage` discriminated union
- * - Exponential backoff auto-reconnect (configurable, skipped for 4003/4004)
+ * - Sends the JWT as the first message. In the URL it would end up in the logs of
+ *   every server and proxy on the way.
+ * - Parses incoming JSON into `WsMessage`
+ * - Exponential backoff auto-reconnect (configurable, skipped for 4401/4403/4404)
+ * - Regular pings that keep the connection open
  * - Sentry breadcrumbs for open/close/error events
  * - Idempotent `close()` that disables reconnect
  *
  * @example
  * ```ts
  * const ws = createWebSocket({
- *   url: 'wss://api.example.com/ws/stories/42/',
- *   token: accessToken,
- *   onMessage: (msg) => { if (msg.type === 'chunk') appendText(msg.chunk); },
- *   onClose: (e) => { if (e.code === 4001) refreshAndReconnect(); },
+ *   url: 'wss://api.example.com/ws/user/events/',
+ *   token: () => useAuthStore.getState().accessToken,
+ *   onMessage: (event) => { if (event.type === 'order.updated') refetchOrders(); },
  * });
  *
- * ws.send({ action: 'start' });
+ * ws.send({ type: 'subscribe' });
  * ws.close();
  * ```
  */
@@ -97,13 +103,18 @@ export function createWebSocket(options: WebSocketOptions): WebSocketHandle {
   let retryCount = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let intentionalClose = false;
+  let isSignedIn = false;
+  let pingTimer: ReturnType<typeof setInterval> | null = null;
 
   // -- Helpers --------------------------------------------------------------
 
-  /** Build the full URL with the JWT query param. */
-  function buildUrl(): string {
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}token=${encodeURIComponent(token)}`;
+  function sendJson(data: unknown): void {
+    socket?.send(JSON.stringify(data));
+  }
+
+  function stopPinging(): void {
+    if (pingTimer !== null) clearInterval(pingTimer);
+    pingTimer = null;
   }
 
   /** Calculate exponential backoff delay with jitter. */
@@ -142,20 +153,26 @@ export function createWebSocket(options: WebSocketOptions): WebSocketHandle {
       socket.onclose = null;
     }
 
-    socket = new WebSocket(buildUrl());
+    isSignedIn = false;
+    socket = new WebSocket(url);
 
-    socket.onopen = (event) => {
-      retryCount = 0; // Reset on successful connection
-      addBreadcrumb('WebSocket connected', 'websocket', { url });
-      onOpen?.(event);
+    socket.onopen = () => {
+      sendJson({ type: 'auth', token: typeof token === 'function' ? token() : token });
     };
 
     socket.onmessage = (event: MessageEvent) => {
       const message = parseMessage(event.data);
-      if (message) {
+      if (!message) {
+        if (import.meta.env.DEV) logger.warn('[ws] Unparseable message', { data: event.data });
+      } else if (message.type === 'auth.ok') {
+        isSignedIn = true;
+        retryCount = 0; // Reset on successful connection
+        stopPinging();
+        pingTimer = setInterval(() => sendJson({ type: 'ping' }), PING_INTERVAL);
+        addBreadcrumb('WebSocket connected', 'websocket', { url });
+        onOpen?.();
+      } else if (message.type !== 'pong') {
         onMessage(message);
-      } else if (import.meta.env.DEV) {
-        logger.warn('[ws] Unparseable message', { data: event.data });
       }
     };
 
@@ -165,6 +182,8 @@ export function createWebSocket(options: WebSocketOptions): WebSocketHandle {
     };
 
     socket.onclose = (event) => {
+      isSignedIn = false;
+      stopPinging();
       addBreadcrumb('WebSocket closed', 'websocket', {
         url,
         code: event.code,
@@ -185,8 +204,8 @@ export function createWebSocket(options: WebSocketOptions): WebSocketHandle {
 
   return {
     send(data: unknown): void {
-      if (socket?.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(data));
+      if (isSignedIn && socket?.readyState === WebSocket.OPEN) {
+        sendJson(data);
       } else if (import.meta.env.DEV) {
         logger.warn('[ws] Cannot send — socket is not open');
       }

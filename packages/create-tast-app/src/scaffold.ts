@@ -53,6 +53,8 @@ export interface ScaffoldOptions {
   brandTertiary?: string;
   /** Skip git init + initial commit (useful when embedded in a monorepo scaffolder). */
   noGit?: boolean;
+  /** Branch or tag of the template to start from. Default: its main branch. */
+  templateRef?: string | undefined;
 }
 
 // ─── Main entry ──────────────────────────────────────────────────────────────
@@ -82,7 +84,9 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
   const { appName, description, destDir, enableTailwind, enablePwa, enableDocker, enableHusky, portOffset } = opts;
 
   // 1. Clone template
-  await cloneTemplate(destDir);
+  await cloneTemplate(destDir, opts.templateRef);
+
+  recordTemplate(destDir);
 
   // 2. Strip git history (fresh start)
   safeRmDir(path.join(destDir, '.git'));
@@ -172,7 +176,7 @@ async function scaffoldInner(opts: ScaffoldOptions): Promise<void> {
 
 // ─── Clone ───────────────────────────────────────────────────────────────────
 
-async function cloneTemplate(destDir: string): Promise<void> {
+async function cloneTemplate(destDir: string, ref?: string): Promise<void> {
   // Pre-flight: verify git is available
   if (!commandExists('git')) {
     throw new Error(
@@ -185,7 +189,7 @@ async function cloneTemplate(destDir: string): Promise<void> {
   const spinner = createSpinner('Cloning template…');
 
   const result = await execAsync(
-    `git clone --depth 1 ${TEMPLATE_REPO} "${path.basename(destDir)}"`,
+    `git clone --depth 1${ref ? ` --branch "${ref}"` : ''} ${TEMPLATE_REPO} "${path.basename(destDir)}"`,
     path.dirname(destDir),
   );
 
@@ -195,6 +199,21 @@ async function cloneTemplate(destDir: string): Promise<void> {
   }
 
   spinner.succeed('Template cloned');
+}
+
+/**
+ * Record which template version the project started from. To see what changed
+ * since: git diff <commit> main, in a clone of the template.
+ */
+function recordTemplate(destDir: string): void {
+  const head = exec('git rev-parse HEAD', destDir);
+  if (!head.success) return;
+  writeJson(path.join(destDir, '.nimoh-template.json'), {
+    template: TEMPLATE_REPO,
+    commit: head.output.trim(),
+    createdAt: new Date().toISOString().slice(0, 10),
+  });
+  logOk('.nimoh-template.json — records the template version');
 }
 
 // ─── Token replacement ───────────────────────────────────────────────────────
@@ -216,6 +235,9 @@ function replaceTokens(destDir: string, appName: string, description: string): v
     // Remove the "private" field if publishing; keep it if not
     // Optionally init version to 0.1.0
     pkg['version'] = '0.1.0';
+    // The author and MIT license of the template are not those of the new app
+    delete pkg['author'];
+    delete pkg['license'];
 
     // Set workspaces to an EMPTY array rather than deleting the field.
     //
@@ -1249,7 +1271,7 @@ function cleanupGitignore(destDir: string): void {
 // ─── Template-only docs cleanup ──────────────────────────────────────────────
 
 /**
- * Removes markdown files that belong to the template repo itself and have
+ * Removes files that belong to the template repo itself and have
  * no meaning inside a freshly-scaffolded consumer app.
  */
 function cleanupTemplateDocs(destDir: string): void {
@@ -1257,6 +1279,10 @@ function cleanupTemplateDocs(destDir: string): void {
     'TEMPLATE_ANALYSIS.md',
     'REFACTORING.md',
     'GETTING_STARTED.md',
+    'PACKAGE_REVIEW.md',
+    'LICENSE',
+    // .nimoh-template.json says more
+    'TEMPLATE_VERSION',
   ];
 
   logStep('Removing template documentation files');
@@ -1266,6 +1292,11 @@ function cleanupTemplateDocs(destDir: string): void {
       logOk(`${f} — removed`);
       removed++;
     }
+  }
+  // Prototype of the sign-in pages, with its own package.json and lockfile
+  if (safeRmDir(path.join(destDir, 'auth-app'))) {
+    logOk('auth-app/ — removed');
+    removed++;
   }
   if (removed === 0) logInfo('No template docs found to remove');
 }

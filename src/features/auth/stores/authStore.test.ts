@@ -1,3 +1,5 @@
+import { HttpError } from '@nimoh-digital-solutions/tast-utils';
+import { queryClient } from '@services/queryClient';
 import { beforeEach,describe, expect, it, vi } from 'vitest';
 
 import { getCsrfToken, setCsrfToken,useAuthStore } from './authStore';
@@ -75,6 +77,15 @@ describe('authStore', () => {
       expect(state.isLoading).toBe(false);
       expect(state.error).toBeNull();
     });
+
+    it('removes the cached server data of the user', () => {
+      useAuthStore.getState().setAuth('tok', mockUser);
+      queryClient.setQueryData(['orders'], ['secret']);
+
+      useAuthStore.getState().clearAuth();
+
+      expect(queryClient.getQueryData(['orders'])).toBeUndefined();
+    });
   });
 
   // -----------------------------------------------------------------------
@@ -107,7 +118,7 @@ describe('authStore', () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         data: {
-          access: 'access_tok',
+          access_token: 'access_tok',
           expires_in: 900,
           token_type: 'Bearer',
           user: mockUser,
@@ -127,7 +138,7 @@ describe('authStore', () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
         data: {
-          access: 'access_tok',
+          access_token: 'access_tok',
           expires_in: 900,
           token_type: 'Bearer',
           user: mockUser,
@@ -142,6 +153,25 @@ describe('authStore', () => {
       expect(state.accessToken).toBe('access_tok');
       expect(state.user).toEqual(mockUser);
       expect(state.isAuthenticated).toBe(true);
+      // Without this flag the session is not restored after a page reload
+      expect(localStorage.getItem('tast:sessionActive')).toBe('1');
+    });
+
+    it('shows the reason given by the server', async () => {
+      const { http } = await import('@services');
+      (http.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+        new HttpError(400, {
+          type: 'about:blank',
+          title: 'Validation Error',
+          status: 400,
+          detail: { non_field_errors: ['Invalid credentials provided.'] },
+        }),
+      );
+
+      await expect(
+        useAuthStore.getState().login({ email_or_username: 'a@b.com', password: 'bad' }),
+      ).rejects.toThrow();
+      expect(useAuthStore.getState().error).toBe('Invalid credentials provided.');
     });
 
     it('sets error on failed login and re-throws', async () => {
@@ -206,7 +236,7 @@ describe('authStore', () => {
     it('returns true and updates token on success', async () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-        data: { access: 'new_tok', expires_in: 900, token_type: 'Bearer' },
+        data: { access_token: 'new_tok', expires_in: 900, token_type: 'Bearer' },
         status: 200,
         message: 'OK',
       });
@@ -218,10 +248,24 @@ describe('authStore', () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(true);
     });
 
-    it('returns false and clears auth on failure', async () => {
+    it('stays signed in when the refresh fails for another reason', async () => {
+      const { http } = await import('@services');
+      (http.post as ReturnType<typeof vi.fn>)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new HttpError(503, null));
+      useAuthStore.getState().setAuth('old', mockUser);
+
+      expect(await useAuthStore.getState().refreshToken()).toBe(false);
+      expect(await useAuthStore.getState().refreshToken()).toBe(false);
+
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(localStorage.getItem('tast:sessionActive')).toBe('1');
+    });
+
+    it('returns false and clears auth when the server refuses', async () => {
       const { http } = await import('@services');
       (http.post as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
-        new Error('Refresh expired'),
+        new HttpError(401, null),
       );
 
       useAuthStore.getState().setAuth('old', mockUser);

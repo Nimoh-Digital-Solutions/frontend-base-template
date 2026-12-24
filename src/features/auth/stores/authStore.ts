@@ -1,4 +1,8 @@
 import { API } from '@configs/apiEndpoints';
+import { HttpError } from '@nimoh-digital-solutions/tast-utils';
+import { getHttpErrorMessage } from '@services/apiErrors';
+import { SUPPRESS_TOAST_HEADER } from '@services/errorHandlers';
+import { queryClient } from '@services/queryClient';
 import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 
@@ -9,11 +13,8 @@ import type {
   LoginPayload,
   LoginResponse,
   RefreshResponse,
+  SignInResponse,
 } from '../types/auth.types';
-
-// ---------------------------------------------------------------------------
-// Constants
-// ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
 // Module-scoped CSRF token
@@ -47,6 +48,21 @@ export function setCsrfToken(token: string | null): void {
  */
 let refreshPromise: Promise<boolean> | null = null;
 
+/** The access token in a refresh response, under its new or its old name. */
+export function readAccessToken(data: RefreshResponse): string {
+  const token = data.access_token ?? data.access;
+  if (!token) throw new Error('Refresh response contains no access token');
+  return token;
+}
+
+/**
+ * True when the server refused the session. A network error, timeout or 5xx is
+ * not a refusal: the refresh cookie may still be valid.
+ */
+export function isSessionRejected(error: unknown): boolean {
+  return error instanceof HttpError && [400, 401, 403].includes(error.status);
+}
+
 // ---------------------------------------------------------------------------
 // Auth Store
 // ---------------------------------------------------------------------------
@@ -60,6 +76,7 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
   isAuthenticated: false,
   isLoading: false,
   error: null,
+  twoFactorChallenge: null,
 
   // -- Actions --------------------------------------------------------------
 
@@ -71,21 +88,25 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       isAuthenticated: true,
       isLoading: false,
       error: null,
+      twoFactorChallenge: null,
     });
     // Set Sentry user context for error attribution
     void import('@configs/sentry').then(({ setSentryUser }) => {
-      setSentryUser({ id: user.id, email: user.email });
+      setSentryUser({ id: user.id });
     });
   },
 
   clearAuth: () => {
     localStorage.removeItem('tast:sessionActive');
+    // The next user of this browser must not see data of the previous one
+    if (get().user) queryClient.clear();
     set({
       accessToken: null,
       user: null,
       isAuthenticated: false,
       isLoading: false,
       error: null,
+      twoFactorChallenge: null,
     });
     // Clear Sentry user context on deauth
     void import('@configs/sentry').then(({ setSentryUser }) => {
@@ -100,25 +121,40 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
       // authStore → http → auth interceptor → authStore
       const { http } = await import('@services');
 
-      const { data } = await http.post<LoginResponse>(
+      const { data } = await http.post<SignInResponse>(
         API.auth.login,
         credentials,
+        // The form shows the error itself
+        { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } },
       );
 
-      set({
-        accessToken: data.access,
-        user: data.user,
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      });
+      return get().completeSignIn(data);
     } catch (error: unknown) {
-      const message =
-        error instanceof Error ? error.message : 'Login failed';
-      set({ isLoading: false, error: message });
+      set({ isLoading: false, error: getHttpErrorMessage(error, 'Login failed') });
       throw error;
     }
   },
+
+  completeSignIn: (response: SignInResponse) => {
+    if ('two_factor_required' in response) {
+      set({ twoFactorChallenge: response.challenge_token, isLoading: false, error: null });
+      return 'two_factor_required';
+    }
+    get().setAuth(response.access_token, response.user);
+    return 'signed_in';
+  },
+
+  verifyTwoFactor: async (code: string) => {
+    const { http } = await import('@services');
+    const { data } = await http.post<LoginResponse>(
+      API.auth.twoFactorVerify,
+      { challenge_token: get().twoFactorChallenge, code },
+      { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } },
+    );
+    get().setAuth(data.access_token, data.user);
+  },
+
+  cancelTwoFactor: () => set({ twoFactorChallenge: null, error: null }),
 
   logout: async () => {
     set({ isLoading: true });
@@ -161,14 +197,15 @@ export const useAuthStore = create<AuthStore>()(devtools((set, get) => ({
         }
 
         set({
-          accessToken: data.access,
+          accessToken: readAccessToken(data),
           isAuthenticated: true,
           error: null,
         });
 
         return true;
-      } catch {
-        get().clearAuth();
+      } catch (error: unknown) {
+        // Being offline or a server error says nothing about the session
+        if (isSessionRejected(error)) get().clearAuth();
         return false;
       } finally {
         refreshPromise = null;

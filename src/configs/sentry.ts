@@ -65,9 +65,10 @@ export function initSentry(): void {
 
 /**
  * Set the Sentry user context — call after successful login.
- * Pass `null` to clear (on logout).
+ * Pass `null` to clear (on logout). The id is enough to find the user in the
+ * backend; personal data such as the email address does not belong in Sentry.
  */
-export function setSentryUser(user: { id: string; email?: string } | null): void {
+export function setSentryUser(user: { id: string } | null): void {
   Sentry.setUser(user);
 }
 

@@ -5,6 +5,7 @@
   "rules": {
     "at-rule-no-unknown": null,
     "scss/at-rule-no-unknown": true,
+    "at-rule-prelude-no-invalid": null,
     "annotation-no-unknown": null,
     "media-query-no-invalid": null,
     "at-rule-empty-line-before": null,

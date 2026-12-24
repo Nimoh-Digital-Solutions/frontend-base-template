@@ -1,3 +1,5 @@
+import { APP_CONFIG } from '@configs';
+
 /**
  * PATHS
  *
@@ -14,7 +16,11 @@ export const PATHS = {
   LOGIN: '/login',
   REGISTER: '/register',
   FORGOT_PASSWORD: '/forgot-password',
-  PASSWORD_RESET_CONFIRM: '/password-reset/confirm',
+  VERIFY_EMAIL: '/verify-email',
+  // The backend links to the next three from its emails. Keep them the same.
+  PASSWORD_RESET_CONFIRM: '/auth/reset-password/:uid/:token',
+  EMAIL_VERIFIED: '/auth/verified',
+  VERIFY_ERROR: '/auth/verify-error',
   SETTINGS: '/settings',
   NOT_FOUND: '*',
 } as const;
@@ -33,7 +39,7 @@ export const PATHS = {
 export const routeMetadata = {
   [PATHS.HOME]: {
     title: 'Home',
-    description: 'Welcome to React Starter Kit',
+    description: `Welcome to ${APP_CONFIG.appName}`,
   },
   [PATHS.COMPONENTS_DEMO]: {
     title: 'Components Library',
@@ -54,6 +60,18 @@ export const routeMetadata = {
   [PATHS.PASSWORD_RESET_CONFIRM]: {
     title: 'Set New Password',
     description: 'Choose a new password for your account',
+  },
+  [PATHS.VERIFY_EMAIL]: {
+    title: 'Check Your Email',
+    description: 'Confirm your email address',
+  },
+  [PATHS.EMAIL_VERIFIED]: {
+    title: 'Email Confirmed',
+    description: 'Your email address is confirmed',
+  },
+  [PATHS.VERIFY_ERROR]: {
+    title: 'Link Expired',
+    description: 'Request a new verification email',
   },
   [PATHS.SETTINGS]: {
     title: 'Settings',

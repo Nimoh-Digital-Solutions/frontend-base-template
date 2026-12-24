@@ -25,16 +25,22 @@ const authHandlers = [
 
     if (body.email_or_username === 'test@example.com' && body.password === 'password123') {
       return HttpResponse.json({
-        access: TEST_ACCESS_TOKEN,
+        access_token: TEST_ACCESS_TOKEN,
         expires_in: 3600,
         token_type: 'Bearer',
         user: TEST_USER,
       });
     }
 
+    // The shape nimoh_base answers with (RFC 7807)
     return HttpResponse.json(
-      { detail: 'Invalid credentials' },
-      { status: 401 },
+      {
+        type: 'https://nimoh.dev/errors/validation-error',
+        title: 'Validation Error',
+        status: 400,
+        detail: { non_field_errors: ['Invalid credentials provided.'] },
+      },
+      { status: 400 },
     );
   }),
 
@@ -46,7 +52,7 @@ const authHandlers = [
   /** POST /api/v1/auth/token/refresh/ — successful token refresh */
   http.post('*/api/v1/auth/token/refresh/', () => {
     return HttpResponse.json({
-      access: 'refreshed-access-token',
+      access_token: 'refreshed-access-token',
       expires_in: 3600,
       token_type: 'Bearer',
     });

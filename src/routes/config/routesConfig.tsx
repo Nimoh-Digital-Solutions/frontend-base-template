@@ -1,10 +1,11 @@
 import { lazy, type ReactElement,Suspense } from 'react';
-import { RouteObject } from 'react-router-dom';
+import { Outlet, RouteObject } from 'react-router-dom';
 
 import ProtectedRoute from '@components/common/ProtectedRoute/ProtectedRoute';
 import { PageLoader } from '@components/ui/PageLoader';
 import { AppLayout } from '@layouts';
 
+import { RouteError } from '../RouteError';
 import { PATHS, routeMetadata } from './paths';
 
 // Re-export PATHS and routeMetadata so existing imports from '@routes' / './config' still work
@@ -32,6 +33,22 @@ const AuthRoutesWrapper = lazy(() =>
   import('@features/auth').then(m => ({ default: m.AuthRoutesWrapper }))
 );
 
+const VerifyEmailPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.VerifyEmailPage }))
+);
+
+const EmailVerifiedPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.EmailVerifiedPage }))
+);
+
+const VerifyErrorPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.VerifyErrorPage }))
+);
+
+const ResetPasswordPage = lazy(() =>
+  import('@features/auth').then(m => ({ default: m.ResetPasswordPage }))
+);
+
 const SettingsPage = lazy(() => import('@pages/SettingsPage/SettingsPage'));
 
 /** Convenience wrapper: lazy page inside Suspense. */
@@ -50,7 +67,7 @@ const ProtectedPage = ({ component: Component }: { component: React.LazyExoticCo
   </ProtectedRoute>
 );
 
-export const routes: RouteObject[] = [
+const appRoutes: RouteObject[] = [
   // ---------------------------------------------------------------------------
   // Auth route group
   // Full-screen split-panel pages — no AppLayout shell (no Header / Footer).
@@ -79,6 +96,12 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+  // Pages opened from an email. Outside the wrapper above, because the link has to
+  // work for someone who is still signed in as well.
+  { path: PATHS.VERIFY_EMAIL, element: <LazyPage component={VerifyEmailPage} /> },
+  { path: PATHS.EMAIL_VERIFIED, element: <LazyPage component={EmailVerifiedPage} /> },
+  { path: PATHS.VERIFY_ERROR, element: <LazyPage component={VerifyErrorPage} /> },
+  { path: PATHS.PASSWORD_RESET_CONFIRM, element: <LazyPage component={ResetPasswordPage} /> },
   // ---------------------------------------------------------------------------
   // App route group
   // Standard pages wrapped in AppLayout (Header + Footer + skip link).
@@ -114,3 +137,7 @@ export const routes: RouteObject[] = [
   },
 ];
 
+/** All routes. An error while showing any of them ends up in `RouteError`. */
+export const routes: RouteObject[] = [
+  { element: <Outlet />, errorElement: <RouteError />, children: appRoutes },
+];

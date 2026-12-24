@@ -73,12 +73,11 @@ test.describe('Login page', () => {
     await expect(page.getByText(/required/i)).toBeVisible();
   });
 
-  test('shows validation error for short password', async ({ page }) => {
+  test('shows validation error for an empty password', async ({ page }) => {
     await page.getByLabel(/email/i).fill('user@example.com');
-    await page.getByLabel(/password/i).fill('short');
     await page.getByRole('button', { name: /sign in/i }).click();
 
-    await expect(page.getByText(/at least 8/i)).toBeVisible();
+    await expect(page.getByText(/password is required/i)).toBeVisible();
   });
 
   test('email and password fields are present and accessible', async ({ page }) => {

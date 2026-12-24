@@ -1,6 +1,6 @@
 import path from 'path';
 
-import { logOk, logStep, mkdirp, writeText } from './utils.js';
+import { logOk, logStep, mkdirp, safeRmDir, toPythonSlug, writeText } from './utils.js';
 
 // ─── Root-level files created after backend + frontend are scaffolded ────────
 
@@ -48,17 +48,17 @@ export function createRootFiles({
   mkdirp(path.join(projectRoot, '.claude'));
   logOk('.claude/');
 
-  if (mobile) {
-    // .github/workflows/ci.yml
-    const workflowsDir = path.join(projectRoot, '.github', 'workflows');
-    mkdirp(workflowsDir);
-    writeText(path.join(workflowsDir, 'ci.yml'), githubCi(projectName));
-    logOk('.github/workflows/ci.yml');
+  // .github/workflows/ci.yml replaces the workflows of the parts, which GitHub ignores
+  const workflowsDir = path.join(projectRoot, '.github', 'workflows');
+  mkdirp(workflowsDir);
+  writeText(path.join(workflowsDir, 'ci.yml'), githubCi(projectName, mobile));
+  safeRmDir(path.join(projectRoot, 'backend', '.github'));
+  safeRmDir(path.join(projectRoot, 'frontend', '.github'));
+  logOk('.github/workflows/ci.yml');
 
-    // .github/dependabot.yml
-    writeText(path.join(projectRoot, '.github', 'dependabot.yml'), githubDependabot());
-    logOk('.github/dependabot.yml');
-  }
+  // .github/dependabot.yml
+  writeText(path.join(projectRoot, '.github', 'dependabot.yml'), githubDependabot(mobile));
+  logOk('.github/dependabot.yml');
 }
 
 // ─── File contents ───────────────────────────────────────────────────────────
@@ -95,8 +95,9 @@ function rootReadme(projectName: string, portOffset: number, mobile: boolean): s
 
 \`\`\`bash
 cd mobile
-npx expo start
-# Scan QR code with Expo Go or press i/a for simulators
+yarn install
+yarn ios        # or: yarn android — builds the app the first time
+yarn start      # later on
 \`\`\`
 `
     : '';
@@ -126,7 +127,7 @@ ${mobileStructure}  .gitignore        Root ignore rules
 ## Prerequisites
 
 - Python >= 3.12
-- Node.js >= 18
+- Node.js >= 22
 - Docker & Docker Compose
 - Git
 ${mobilePrereqs}
@@ -385,16 +386,16 @@ AGENTS.md
 
 function rootMakefile(mobile: boolean): string {
   const mobileStart = mobile
-    ? `\t@cd mobile && npx expo start --port 8081 &\n`
+    ? `\t@cd mobile && yarn install && yarn start --port 8081 &\n`
     : '';
 
   const mobileTargets = mobile
     ? `
 start-mobile: ## Start Expo dev server
-\t@cd mobile && npx expo start
+\t@cd mobile && yarn install && yarn start
 
 lint-shared: ## Type-check shared packages
-\t@cd packages/shared && npx tsc --noEmit
+\t@cd packages/shared && npm install --no-audit --no-fund && npm run type-check
 
 `
     : '';
@@ -426,69 +427,14 @@ ${mobileTargets}stop: ## Stop all running services
 
 // ─── GitHub Actions CI ──────────────────────────────────────────────────────
 
-function githubCi(projectName: string): string {
-  return `name: CI
+/**
+ * GitHub only reads workflows in the root of a repository, so this one runs
+ * the checks of every part.
+ */
+function githubCi(projectName: string, mobile: boolean): string {
+  const slug = toPythonSlug(projectName);
 
-on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  backend:
-    name: Backend (Python)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: ${projectName.replace(/-/g, '_')}_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      redis:
-        image: redis:7
-        ports: ["6379:6379"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install -e ".[dev,test]"
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: pytest --tb=short -q
-
-  frontend:
-    name: Frontend (Node)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - run: corepack enable
-      - run: yarn install --immutable
-      - run: yarn lint
-      - run: npx tsc --noEmit
-      - run: yarn test --run
-
+  const mobileJobs = `
   mobile:
     name: Mobile (Expo)
     runs-on: ubuntu-latest
@@ -497,15 +443,18 @@ jobs:
         working-directory: mobile
     steps:
       - uses: actions/checkout@v4
+      - run: corepack enable
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - run: yarn install
-      - run: npx tsc --noEmit
+          node-version: 22
+      # Drop --no-immutable once mobile/yarn.lock is committed
+      - run: yarn install --no-immutable
+      - run: yarn type-check
+      - run: yarn lint
       - run: yarn test --ci
 
   shared:
-    name: Shared packages
+    name: Shared package
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -514,14 +463,94 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - run: npx tsc --noEmit
+          node-version: 22
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - run: npm run type-check
 `;
+
+  return `name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (Django)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ${slug}
+          POSTGRES_PASSWORD: testpassword
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ${slug}"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      # Uses config.settings.test: no broker, cache server or secrets needed
+      - run: python -m pytest
+        env:
+          TEST_DATABASE_URL: postgresql://${slug}:testpassword@localhost:5432/${slug}_db
+
+  frontend:
+    name: Frontend (React)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - run: corepack enable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: frontend/yarn.lock
+      - run: yarn install --immutable
+      - run: yarn type-check
+      - run: yarn lint
+      - run: yarn stylelint
+      - run: yarn test:run
+      - run: yarn build
+${mobile ? mobileJobs : ''}`;
 }
 
 // ─── Dependabot ─────────────────────────────────────────────────────────────
 
-function githubDependabot(): string {
+function githubDependabot(mobile: boolean): string {
+  const mobileUpdates = `  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 10
+
+`;
+
   return `version: 2
 updates:
   - package-ecosystem: pip
@@ -536,13 +565,7 @@ updates:
       interval: weekly
     open-pull-requests-limit: 10
 
-  - package-ecosystem: npm
-    directory: /mobile
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: github-actions
+${mobile ? mobileUpdates : ''}  - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly

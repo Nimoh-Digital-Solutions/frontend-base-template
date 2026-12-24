@@ -7,8 +7,8 @@ import { useAuth } from '../../hooks/useAuth';
 /**
  * AuthRoutesWrapper
  *
- * Layout route wrapper for all authentication screens (/login, /register,
- * /forgot-password, /password-reset/confirm).
+ * Layout route wrapper for the sign-in screens (/login, /register,
+ * /forgot-password).
  *
  * Behaviour:
  *  - If the user is already authenticated, immediately redirects to the

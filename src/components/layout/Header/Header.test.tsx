@@ -1,5 +1,6 @@
 import { MemoryRouter } from 'react-router-dom';
 
+import { APP_CONFIG } from '@configs';
 import { ThemeProvider } from '@contexts';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -29,7 +30,7 @@ function renderHeader(initialRoute = '/') {
 describe('Header', () => {
   it('renders the app brand link', () => {
     renderHeader();
-    expect(screen.getByText('React Starter Kit')).toBeInTheDocument();
+    expect(screen.getByText(APP_CONFIG.appName)).toBeInTheDocument();
   });
 
   it('renders navigation links', () => {

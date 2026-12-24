@@ -23,7 +23,8 @@ export async function scaffoldFrontend(opts: FrontendOptions): Promise<void> {
   // The app name is passed positionally (create-tast-app picks it up from argv).
   // --port-offset is a new flag we add to create-tast-app.
   const args = [
-    '@nimoh-digital-solutions/create-tast-app',
+    // @latest: npx would otherwise reuse an old copy from its cache
+    '@nimoh-digital-solutions/create-tast-app@latest',
     projectName,
     '--port-offset',
     String(portOffset),

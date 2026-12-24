@@ -5,9 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach,describe, expect, it, vi } from 'vitest';
 
+import { TEST_ACCESS_TOKEN, TEST_USER } from '../../../test/mocks/handlers';
 import { server } from '../../../test/mocks/server';
 import { useAuthStore } from '../stores/authStore';
-import { LoginPage } from './LoginPage';
+import { AuthPage } from './AuthPage';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -20,14 +21,15 @@ function resetStore() {
     isAuthenticated: false,
     isLoading: false,
     error: null,
+    twoFactorChallenge: null,
   });
 }
 
-function renderLoginPage(initialEntries: string[] = ['/login']) {
+function renderAuthPage(initialEntries: string[] = ['/login']) {
   return render(
     <MemoryRouter initialEntries={initialEntries}>
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route path="/login" element={<AuthPage />} />
         <Route path="/" element={<p>Home page</p>} />
         <Route path="/dashboard" element={<p>Dashboard page</p>} />
       </Routes>
@@ -39,14 +41,14 @@ function renderLoginPage(initialEntries: string[] = ['/login']) {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe('LoginPage', () => {
+describe('AuthPage — sign in', () => {
   beforeEach(() => {
     resetStore();
     vi.clearAllMocks();
   });
 
   it('renders the sign-in heading and form', () => {
-    renderLoginPage();
+    renderAuthPage();
 
     expect(screen.getByRole('heading', { name: /sign in/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
@@ -55,7 +57,7 @@ describe('LoginPage', () => {
 
   it('successful login navigates to home page', async () => {
     const user = userEvent.setup();
-    renderLoginPage();
+    renderAuthPage();
 
     await user.type(screen.getByLabelText(/email/i), 'test@example.com');
     await user.type(screen.getByLabelText(/password/i), 'password123');
@@ -81,7 +83,7 @@ describe('LoginPage', () => {
     );
 
     const user = userEvent.setup();
-    renderLoginPage();
+    renderAuthPage();
 
     await user.type(screen.getByLabelText(/email/i), 'wrong@example.com');
     await user.type(screen.getByLabelText(/password/i), 'wrongpassword');
@@ -102,7 +104,7 @@ describe('LoginPage', () => {
         ]}
       >
         <Routes>
-          <Route path="/login" element={<LoginPage />} />
+          <Route path="/login" element={<AuthPage />} />
           <Route path="/" element={<p>Home page</p>} />
           <Route path="/dashboard" element={<p>Dashboard page</p>} />
         </Routes>
@@ -115,6 +117,69 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Dashboard page')).toBeInTheDocument();
+    });
+  });
+
+  describe('with two-factor authentication', () => {
+    const verify = vi.fn();
+
+    beforeEach(() => {
+      verify.mockReset();
+      server.use(
+        http.post('*/api/v1/auth/login/', () =>
+          HttpResponse.json(
+            { two_factor_required: true, challenge_token: 'challenge-1', expires_in: 300 },
+            { status: 202 },
+          ),
+        ),
+        http.post('*/api/v1/auth/2fa/verify/', async ({ request }) => {
+          const body = (await request.json()) as { code: string };
+          verify(body);
+          return body.code === '123456'
+            ? HttpResponse.json({
+                access_token: TEST_ACCESS_TOKEN,
+                expires_in: 900,
+                token_type: 'Bearer',
+                user: TEST_USER,
+              })
+            : HttpResponse.json(
+                { type: 'about:blank', title: '2FA', status: 400, detail: 'Invalid code.' },
+                { status: 400 },
+              );
+        }),
+      );
+    });
+
+    async function enterPassword() {
+      const user = userEvent.setup();
+      renderAuthPage();
+      await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+      await user.type(screen.getByLabelText(/password/i), 'password123');
+      await user.click(screen.getByRole('button', { name: /sign in/i }));
+      return { user, code: await screen.findByLabelText('Verification code') };
+    }
+
+    it('asks for the code before signing in', async () => {
+      const { user, code } = await enterPassword();
+      expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+      await user.type(code, '123456');
+      await user.click(screen.getByRole('button', { name: 'Verify' }));
+
+      expect(await screen.findByText('Home page')).toBeInTheDocument();
+      expect(verify).toHaveBeenCalledWith({ challenge_token: 'challenge-1', code: '123456' });
+      expect(useAuthStore.getState().accessToken).toBe(TEST_ACCESS_TOKEN);
+    });
+
+    it('shows that a code is wrong, and can go back', async () => {
+      const { user, code } = await enterPassword();
+
+      await user.type(code, '000000');
+      await user.click(screen.getByRole('button', { name: 'Verify' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Invalid code.');
+
+      await user.click(screen.getByRole('button', { name: /back to login/i }));
+      expect(screen.getByLabelText(/password/i)).toBeInTheDocument();
     });
   });
 });

@@ -11,19 +11,15 @@ import { env } from './env';
  */
 
 /**
- * Converts an http(s) API URL to a ws(s) WebSocket URL.
- * Returns '' if the input is not a valid URL.
+ * Converts an http(s) API URL to a ws(s) WebSocket URL. Without an API URL the
+ * backend is behind the same address as the app itself.
  *
- * Example: deriveWsUrl('https://api.example.com') → 'wss://api.example.com'
+ * Example: toWsUrl('https://api.example.com') → 'wss://api.example.com'
  */
-function deriveWsUrl(apiUrl: string): string {
-  try {
-    const url = new URL(apiUrl);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    return url.toString().replace(/\/$/, '');
-  } catch {
-    return '';
-  }
+export function toWsUrl(apiUrl: string | undefined): string {
+  const url = new URL(apiUrl ?? window.location.origin);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.toString().replace(/\/$/, '');
 }
 
 export const APP_CONFIG = {
@@ -36,9 +32,9 @@ export const APP_CONFIG = {
   /**
    * WebSocket base URL.
    * Explicit VITE_WS_URL takes precedence; otherwise derived from VITE_API_URL
-   * by swapping http→ws / https→wss. Falls back to '' when neither is set.
+   * by swapping http→ws / https→wss, or from the address of the page.
    */
-  wsUrl: env.VITE_WS_URL ?? (env.VITE_API_URL ? deriveWsUrl(env.VITE_API_URL) : ''),
+  wsUrl: env.VITE_WS_URL ?? toWsUrl(env.VITE_API_URL),
 
   /**
    * Feature flags (default off).

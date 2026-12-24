@@ -42,6 +42,10 @@ export function writeText(absPath: string, content: string): void {
   fs.writeFileSync(absPath, content);
 }
 
+export function safeRmDir(absDir: string): void {
+  fs.rmSync(absDir, { recursive: true, force: true });
+}
+
 // ─── Exec helpers ─────────────────────────────────────────────────────────────
 
 export interface ExecResult {

@@ -1,38 +1,13 @@
-import type { FieldValues, Resolver } from 'react-hook-form';
 import { useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 
+import { createLoginSchema, type LoginFormValues } from '@configs/validationSchemas';
 import { ArrowRight, Lock, Mail, Wand2 } from 'lucide-react';
-import { z } from 'zod';
 
 import type { LoginPayload } from '../../types/auth.types';
+import { makeZodResolver } from '../../utils/zodResolver';
 
 import styles from './LoginForm.module.scss';
-
-// ---------------------------------------------------------------------------
-// Inline Zod resolver
-// @hookform/resolvers v5 ships only utilities; write a thin adapter for Zod v4.
-// Constraining to FieldValues lets TypeScript verify that T is a plain object
-// record, matching react-hook-form's Resolver<T> expectation.
-// ---------------------------------------------------------------------------
-
-function makeZodResolver<T extends FieldValues>(schema: z.ZodType<T>): Resolver<T> {
-  return async values => {
-    const result = schema.safeParse(values);
-    if (result.success) return { values: result.data, errors: {} };
-
-    const errors: Record<string, { type: string; message: string }> = {};
-    for (const issue of result.error.issues) {
-      const key = String(issue.path[0] ?? issue.path.join('.'));
-      if (!errors[key]) {
-        errors[key] = { type: issue.code, message: issue.message };
-      }
-    }
-    // Cast: RHF's ResolverError<T> expects values:Record<string,never>; `never`
-    // extends every type so this is safe — the values are never read on error.
-    return { errors: errors as never, values: {} as never };
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Props
@@ -66,17 +41,12 @@ export interface LoginFormProps {
 export function LoginForm({ onSubmit, onToggle, onForgotPassword, isLoading = false, serverError }: LoginFormProps) {
   const { t } = useTranslation();
 
-  const loginSchema = z.object({
-    email_or_username: z.string().min(1, t('auth.credentialRequired')),
-    password: z.string().min(8, t('auth.passwordMin')),
-  });
-
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm<z.infer<typeof loginSchema>>({
-    resolver: makeZodResolver(loginSchema),
+  } = useForm<LoginFormValues>({
+    resolver: makeZodResolver(createLoginSchema(t)),
     mode: 'onTouched',
   });
 
@@ -120,7 +90,7 @@ export function LoginForm({ onSubmit, onToggle, onForgotPassword, isLoading = fa
               {t('auth.passwordLabel', 'Password')}
             </label>
             <button type="button" onClick={onForgotPassword} className={styles.forgotLink}>
-              {t('auth.forgotPassword', 'Forgot password?')}
+              {t('auth.forgotPasswordLink')}
             </button>
           </div>
           <div className={styles.inputWrapper}>

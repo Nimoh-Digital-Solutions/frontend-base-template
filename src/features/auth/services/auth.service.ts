@@ -1,5 +1,5 @@
 import { API } from '@configs/apiEndpoints';
-import { http } from '@services';
+import { http, SUPPRESS_TOAST_HEADER } from '@services';
 
 import type {
   AuthUser,
@@ -8,12 +8,17 @@ import type {
   LoginResponse,
   RefreshResponse,
   RegisterPayload,
+  RegisterResponse,
+  SignInResponse,
 } from '../types/auth.types';
 
 /**
  * API base path for auth endpoints.
  * All auth endpoints live under `/api/v1/auth/`.
  */
+
+/** The form shows the error itself, so there is no need for a notification too. */
+const FORM_REQUEST = { headers: { [SUPPRESS_TOAST_HEADER]: 'true' } };
 
 /**
  * authService
@@ -27,7 +32,7 @@ import type {
 export const authService = {
   /**
    * Log in with credentials (email or username + password).
-   * Returns `{ access, expires_in, token_type, user }`.
+   * Returns `{ access_token, expires_in, token_type, user }`.
    * The BE also sets an httpOnly refresh cookie on the response.
    */
   async login(payload: LoginPayload): Promise<LoginResponse> {
@@ -40,12 +45,12 @@ export const authService = {
 
   /**
    * Register a new account.
-   * Returns the created user profile.
    */
-  async register(payload: RegisterPayload): Promise<{ user: AuthUser }> {
-    const { data } = await http.post<{ user: AuthUser }>(
+  async register(payload: RegisterPayload): Promise<RegisterResponse> {
+    const { data } = await http.post<RegisterResponse>(
       API.auth.register,
       payload,
+      FORM_REQUEST,
     );
     return data;
   },
@@ -96,7 +101,7 @@ export const authService = {
    * Request a password-reset email for the given address.
    */
   async requestPasswordReset(email: string): Promise<void> {
-    await http.post(API.auth.passwordReset, { email });
+    await http.post(API.auth.passwordReset, { email }, FORM_REQUEST);
   },
 
   /**
@@ -107,11 +112,25 @@ export const authService = {
     token: string,
     newPassword: string,
   ): Promise<void> {
-    await http.post(API.auth.passwordResetConfirm, {
-      uid,
-      token,
-      new_password: newPassword,
-      new_password_confirm: newPassword,
-    });
+    await http.post(
+      API.auth.passwordResetConfirm(uid, token),
+      { new_password: newPassword, new_password_confirm: newPassword },
+      FORM_REQUEST,
+    );
+  },
+
+  /** Send the verification email again. Succeeds for unknown addresses too. */
+  async resendVerification(email: string): Promise<void> {
+    await http.post(API.auth.emailResend, { email }, FORM_REQUEST);
+  },
+
+  /** Sign in with the one-time token from an email or social sign-in link. */
+  async exchangeToken(exchangeToken: string): Promise<SignInResponse> {
+    const { data } = await http.post<SignInResponse>(
+      API.auth.exchangeToken,
+      { exchange_token: exchangeToken },
+      FORM_REQUEST,
+    );
+    return data;
   },
 };

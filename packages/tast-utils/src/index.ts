@@ -51,7 +51,7 @@ export {
 } from './pwa';
 
 // HTTP
-export { HttpError, createHttpClient } from './http';
+export { HttpError, createHttpClient, serializeBody } from './http';
 export type {
   HttpClient,
   HttpClientConfig,

@@ -3,7 +3,7 @@ import fs from 'fs';
 import { createSpinner } from './spinner.js';
 import { execAsync, exists, logError, logInfo, logOk, logStep } from './utils.js';
 
-const MOBILE_PKG = '@nimoh-digital-solutions/create-tast-mobile-app';
+const MOBILE_PKG = '@nimoh-digital-solutions/create-tast-mobile-app@latest';
 
 export interface MobileOptions {
   projectName: string;
@@ -31,6 +31,9 @@ export async function scaffoldMobile(opts: MobileOptions): Promise<boolean> {
     projectName,
     '--port-offset',
     String(portOffset),
+    // The mobile template owns the shared types and schemas
+    '--shared-dir',
+    'packages/shared',
     '--no-git',
     '--no-install',
     '--yes',
@@ -43,7 +46,7 @@ export async function scaffoldMobile(opts: MobileOptions): Promise<boolean> {
     logError(result.error ?? 'unknown error');
     logInfo('You can scaffold the mobile app manually:');
     logInfo(`  cd ${projectRoot}`);
-    logInfo(`  npx ${MOBILE_PKG} ${projectName} --port-offset ${portOffset}`);
+    logInfo(`  npx ${MOBILE_PKG} ${projectName} --port-offset ${portOffset} --shared-dir packages/shared`);
     logInfo(`  mv ${projectName} mobile`);
     return false;
   }

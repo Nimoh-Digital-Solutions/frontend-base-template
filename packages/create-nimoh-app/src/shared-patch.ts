@@ -6,62 +6,79 @@ import { exists, logOk, logStep, logWarn, readText, writeText } from './utils.js
  * references so `packages/shared/` is consumable from both.
  *
  * Key patches:
- * 1. Re-add `COPY packages/shared/` to FE Dockerfile (create-tast-app strips it)
+ * 1. Give the web app's containers access to `packages/shared/`
  * 2. Verify FE tsconfig/vite @shared aliases exist (should be from template)
  * 3. Verify mobile tsconfig/babel/metro @shared paths are monorepo-relative
+ * 4. Give the backend the link scheme of the app
  */
 export function patchSharedReferences(projectRoot: string): void {
   logStep('Patching shared package references');
 
-  patchFrontendDockerfile(projectRoot);
+  patchFrontendDocker(projectRoot);
   verifyFrontendSharedAlias(projectRoot);
   verifyMobileSharedPaths(projectRoot);
+  connectBackendToApp(projectRoot);
 }
 
-// ─── 1. Frontend Dockerfile ─────────────────────────────────────────────────
+/** Tell the backend how to open the app from the links in its emails. */
+function connectBackendToApp(projectRoot: string): void {
+  const app = JSON.parse(readText(path.join(projectRoot, 'mobile', 'app.json'))) as {
+    expo: { scheme: string };
+  };
+  for (const name of ['.env', '.env.example']) {
+    const file = path.join(projectRoot, 'backend', name);
+    if (!exists(file)) continue;
+    const text = readText(file);
+    if (!/^MOBILE_APP_SCHEME=$/m.test(text)) {
+      logWarn(`Set MOBILE_APP_SCHEME to ${app.expo.scheme} in backend/${name}`);
+      continue;
+    }
+    writeText(file, text.replace(/^MOBILE_APP_SCHEME=$/m, `MOBILE_APP_SCHEME=${app.expo.scheme}`));
+  }
+  logOk('Backend opens the app from its emails');
+}
+
+// ─── 1. Frontend containers ─────────────────────────────────────────────────
 
 /**
- * create-tast-app's `patchDockerfileForScaffold` removes `COPY packages/ packages/`
- * from the Dockerfile because standalone FE projects don't have `packages/`.
- * When `--mobile` is active `packages/shared/` exists, so we re-add a targeted
- * COPY for it right after the dependency manifest copies.
+ * `packages/shared/` is outside the build context of the web app (`frontend/`),
+ * so Docker gets it as a second context named `shared`. It lands in
+ * `/packages/shared`, where the `@shared` alias points from `/app`.
  */
-function patchFrontendDockerfile(projectRoot: string): void {
-  const dockerfilePath = path.join(projectRoot, 'frontend', 'Dockerfile');
-  if (!exists(dockerfilePath)) {
-    logWarn('Frontend Dockerfile not found — skipping Docker patch');
+function patchFrontendDocker(projectRoot: string): void {
+  const frontendDir = path.join(projectRoot, 'frontend');
+
+  patch(
+    path.join(frontendDir, 'Dockerfile'),
+    '# Copy project files\nCOPY . .\n',
+    '# Copy the shared types and schemas. docker-compose.yml passes this context; without\n' +
+      '# compose: docker build --build-context shared=../packages/shared .\n' +
+      'COPY --from=shared . /packages/shared/\n\n' +
+      '# Copy project files\nCOPY . .\n',
+  );
+
+  const composePath = path.join(frontendDir, 'docker-compose.yml');
+  patch(composePath, '      - .:/app\n', '      - .:/app\n      - ../packages/shared:/packages/shared:ro\n');
+  patch(
+    composePath,
+    '      context: .\n      dockerfile: Dockerfile\n',
+    '      context: .\n      dockerfile: Dockerfile\n      additional_contexts:\n        shared: ../packages/shared\n',
+  );
+}
+
+function patch(filePath: string, search: string, replacement: string): void {
+  const name = `frontend/${path.basename(filePath)}`;
+  if (!exists(filePath)) {
+    logWarn(`${name} not found — skipping`);
     return;
   }
-
-  let content = readText(dockerfilePath);
-
-  // Already patched (idempotent)
-  if (content.includes('COPY packages/shared/')) {
-    logOk('Dockerfile — packages/shared/ COPY already present');
+  const content = readText(filePath);
+  if (!content.includes(search)) {
+    logWarn(`${name} — nothing to patch; give the container access to packages/shared yourself`);
     return;
   }
-
-  // Insert `COPY packages/shared/ packages/shared/` right after the
-  // `COPY package.json yarn.lock .yarnrc.yml ./` line.
-  const manifestCopyPattern = /^(COPY package\.json yarn\.lock \.yarnrc\.yml \.\/\n)/m;
-
-  if (manifestCopyPattern.test(content)) {
-    content = content.replace(
-      manifestCopyPattern,
-      '$1COPY packages/shared/ packages/shared/\n',
-    );
-
-    // Update the comment to mention shared packages
-    content = content.replace(
-      /# Root manifests and lockfile are copied first so `yarn install` is only\n# re-run when dependencies change, not on every source file change\.\n/,
-      '# Root manifests, lockfile, and shared packages are copied first so\n# `yarn install` is only re-run when dependencies change.\n',
-    );
-
-    writeText(dockerfilePath, content);
-    logOk('Dockerfile — added COPY packages/shared/ for Docker builds');
-  } else {
-    logWarn('Dockerfile — could not locate manifest COPY line; patch skipped');
-  }
+  writeText(filePath, content.replace(search, replacement));
+  logOk(`${name} — can use packages/shared`);
 }
 
 // ─── 2. Frontend @shared alias verification ─────────────────────────────────

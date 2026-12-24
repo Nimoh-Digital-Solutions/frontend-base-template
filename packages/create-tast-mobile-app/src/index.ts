@@ -29,6 +29,9 @@ async function main(): Promise<void> {
   const noGitFlag = args.includes('--no-git');
   const noInstallFlag = args.includes('--no-install');
   const argPortOffset = parseNumericFlag(args, '--port-offset');
+  const argSharedDir = parseFlag(args, '--shared-dir');
+  const sharedDir = argSharedDir ? path.resolve(argSharedDir) : undefined;
+  const templateRef = parseFlag(args, '--template-ref');
   const argName = args.find(a => !a.startsWith('-') && !isValueOfFlag(args, a))?.trim();
 
   // Non-interactive mode
@@ -45,6 +48,8 @@ async function main(): Promise<void> {
         destDir,
         portOffset: argPortOffset ?? 0,
         initGit: !noGitFlag,
+        sharedDir,
+        templateRef,
       });
     } catch (err) {
       logError(err instanceof Error ? err.message : String(err));
@@ -116,6 +121,8 @@ async function main(): Promise<void> {
       destDir,
       portOffset,
       initGit: !noGitFlag,
+      sharedDir,
+      templateRef,
     });
   } catch (err) {
     logError(err instanceof Error ? err.message : String(err));
@@ -153,6 +160,9 @@ function printHelp(): void {
     --no-git          Skip git init
     --no-install      Skip dependency install
     --port-offset <n> Port offset for API URL (default: 0)
+    --shared-dir <d>  Put the shared types here: packages/shared next to the
+                      app, for a project that also has a web app
+    --template-ref <r> Branch or tag of the template (default: main)
     --help, -h        Show this help
     --version, -v     Show version
 
@@ -198,10 +208,13 @@ function buildPmChoices(): Array<{ title: string; value: PackageManager }> {
   ];
 }
 
-function parseNumericFlag(args: string[], flag: string): number | undefined {
+function parseFlag(args: string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
-  if (idx === -1 || idx + 1 >= args.length) return undefined;
-  const val = Number(args[idx + 1]);
+  return idx === -1 ? undefined : args[idx + 1];
+}
+
+function parseNumericFlag(args: string[], flag: string): number | undefined {
+  const val = Number(parseFlag(args, flag) ?? NaN);
   return Number.isFinite(val) ? val : undefined;
 }
 

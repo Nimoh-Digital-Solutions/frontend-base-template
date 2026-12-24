@@ -10,7 +10,8 @@ on:
 jobs:
   check:
     name: Type-check · Lint · Test
-    runs-on: ubuntu-latest
+    # Playwright only supports certain versions, and ubuntu-latest changes without notice
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout

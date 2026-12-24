@@ -1,53 +1,116 @@
+import type { TFunction } from 'i18next';
 import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
 // Auth schemas
 // ---------------------------------------------------------------------------
+// The schemas are functions so that their messages are translated:
+//
+//   const { t } = useTranslation();
+//   const schema = createRegisterSchema(t);
+//
+// They only check what the browser can know. The backend has the last word, for
+// example about passwords that are too common.
 
-/** Login form validation schema. */
-export const loginSchema = z.object({
-  email_or_username: z.string().min(1, 'Email or username is required'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-});
+/** Same as `MinimumLengthValidator` in the nimoh_base password settings. */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
 
-export type LoginFormValues = z.infer<typeof loginSchema>;
+/** Rules for a new password: length only, no required kinds of characters. */
+const newPassword = (t: TFunction) =>
+  z
+    .string()
+    .min(
+      PASSWORD_MIN_LENGTH,
+      t('validation.passwordMin', { min: PASSWORD_MIN_LENGTH }),
+    )
+    .max(
+      PASSWORD_MAX_LENGTH,
+      t('validation.passwordMax', { max: PASSWORD_MAX_LENGTH }),
+    );
 
-/** Registration form validation schema. */
-export const registerSchema = z
-  .object({
-    username: z.string().min(3, 'Username must be at least 3 characters').max(30),
-    email: z.string().min(1, 'Email is required').email('Invalid email address'),
-    first_name: z.string().min(1, 'First name is required').max(50),
-    last_name: z.string().min(1, 'Last name is required').max(50),
-    display_name: z.string().max(100).optional(),
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters')
-      .regex(/[A-Z]/, 'Must contain at least one uppercase letter')
-      .regex(/[a-z]/, 'Must contain at least one lowercase letter')
-      .regex(/\d/, 'Must contain at least one number'),
-    password_confirm: z.string().min(1, 'Please confirm your password'),
-    privacy_policy_accepted: z.literal(true, {
-      message: 'You must accept the privacy policy',
-    }),
-    terms_of_service_accepted: z.literal(true, {
-      message: 'You must accept the terms of service',
-    }),
-  })
-  .refine(data => data.password === data.password_confirm, {
-    message: 'Passwords do not match',
-    path: ['password_confirm'],
+const emailAddress = (t: TFunction) => z.email(t('validation.email'));
+
+/** Login form. Existing passwords may be older than the current rules. */
+export const createLoginSchema = (t: TFunction) =>
+  z.object({
+    email_or_username: z.string().min(1, t('auth.credentialRequired')),
+    password: z.string().min(1, t('auth.passwordRequired')),
   });
 
-export type RegisterFormValues = z.infer<typeof registerSchema>;
+export type LoginFormValues = z.infer<ReturnType<typeof createLoginSchema>>;
+
+/** Registration form. */
+export const createRegisterSchema = (t: TFunction) =>
+  z
+    .object({
+      first_name: z
+        .string()
+        .min(1, t('validation.firstNameRequired'))
+        .max(150, t('validation.maxLength', { max: 150 })),
+      last_name: z
+        .string()
+        .min(1, t('validation.lastNameRequired'))
+        .max(150, t('validation.maxLength', { max: 150 })),
+      username: z
+        .string()
+        .min(2, t('validation.usernameMin', { min: 2 }))
+        .max(150, t('validation.maxLength', { max: 150 }))
+        .regex(/^[^\s@]+$/, t('validation.usernameFormat')),
+      email: emailAddress(t),
+      display_name: z
+        .string()
+        .max(50, t('validation.maxLength', { max: 50 }))
+        .optional(),
+      password: newPassword(t),
+      password_confirm: z.string().min(1, t('validation.passwordConfirmRequired')),
+      privacy_policy_accepted: z.boolean().refine(accepted => accepted, {
+        message: t('validation.privacyRequired'),
+      }),
+      terms_of_service_accepted: z.boolean().refine(accepted => accepted, {
+        message: t('validation.termsRequired'),
+      }),
+    })
+    .refine(data => data.password === data.password_confirm, {
+      message: t('validation.passwordMismatch'),
+      path: ['password_confirm'],
+    });
+
+export type RegisterFormValues = z.infer<ReturnType<typeof createRegisterSchema>>;
+
+/** Any form that asks for nothing but an email address. */
+export const createEmailSchema = (t: TFunction) => z.object({ email: emailAddress(t) });
+
+export type EmailFormValues = z.infer<ReturnType<typeof createEmailSchema>>;
+
+/** New password from the link in the reset email. */
+export const createResetPasswordSchema = (t: TFunction) =>
+  z
+    .object({
+      new_password: newPassword(t),
+      new_password_confirm: z.string().min(1, t('validation.passwordConfirmRequired')),
+    })
+    .refine(data => data.new_password === data.new_password_confirm, {
+      message: t('validation.passwordMismatch'),
+      path: ['new_password_confirm'],
+    });
+
+export type ResetPasswordFormValues = z.infer<ReturnType<typeof createResetPasswordSchema>>;
+
+/** Second sign-in step: six digits, or a backup code. */
+export const createTwoFactorSchema = (t: TFunction) =>
+  z.object({ code: z.string().trim().min(1, t('auth.twoFactor.codeRequired')) });
+
+export type TwoFactorFormValues = z.infer<ReturnType<typeof createTwoFactorSchema>>;
 
 // ---------------------------------------------------------------------------
 // Add domain-specific schemas below
 // ---------------------------------------------------------------------------
 // Example:
 //
-// export const itemSchema = z.object({
-//   name: z.string().min(1, 'Name is required').max(100),
-//   description: z.string().max(500).optional(),
-// });
-// export type ItemFormValues = z.infer<typeof itemSchema>;
+// export const createItemSchema = (t: TFunction) =>
+//   z.object({
+//     name: z.string().min(1, t('items.nameRequired')).max(100),
+//     description: z.string().max(500).optional(),
+//   });
+// export type ItemFormValues = z.infer<ReturnType<typeof createItemSchema>>;
