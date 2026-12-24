@@ -1,3 +1,5 @@
+import { APP_CONFIG } from '@configs';
+
 /**
  * PATHS
  *
@@ -37,7 +39,7 @@ export const PATHS = {
 export const routeMetadata = {
   [PATHS.HOME]: {
     title: 'Home',
-    description: 'Welcome to React Starter Kit',
+    description: `Welcome to ${APP_CONFIG.appName}`,
   },
   [PATHS.COMPONENTS_DEMO]: {
     title: 'Components Library',
