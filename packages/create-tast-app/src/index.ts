@@ -327,8 +327,7 @@ function printNextSteps(appName: string, pm: PackageManager, installed: boolean,
   console.log(`    ${devCommand(pm)}`);
   if (enableDocker) {
     console.log('');
-    console.log('  For Docker (make docker-dev / make docker-prod):');
-    console.log(`    Add NPM_TOKEN=<your-token> to your .env file`);
+    console.log('  With Docker: make docker-dev or make docker-prod');
   }
   console.log('');
   console.log('  Docs: https://github.com/Nimoh-Digital-Solutions/frontend-base-template');
