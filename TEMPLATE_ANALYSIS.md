@@ -277,7 +277,7 @@ Consistent formatting across editors: 2-space indent, LF line endings, UTF-8, tr
    - If unreleased changesets exist → opens/updates **"Version Packages" PR**
    - If Version Packages PR is merged → runs `yarn changeset:publish` → publishes to npm
 
-**Auth note:** Requires `NPM_TOKEN` secret (npm access token with publish permission).
+**Auth note:** Uses npm trusted publishing, so there is no npm token. Every package needs this repository and `release.yml` under Settings > Trusted publishing on npmjs.com.
 
 ---
 
