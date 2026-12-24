@@ -4,6 +4,9 @@ import { createWebSocket } from './websocket';
 import type { WsMessage } from './websocket.types';
 import { WS_CLOSE_CODES } from './websocket.types';
 
+// Silence Sentry breadcrumb calls
+vi.mock('@configs/sentry', () => ({ addBreadcrumb: vi.fn() }));
+
 // ---------------------------------------------------------------------------
 // WebSocket mock
 // ---------------------------------------------------------------------------
@@ -88,10 +91,6 @@ let mockInstances: MockWebSocket[] = [];
 beforeEach(() => {
   mockInstances = [];
   vi.stubGlobal('WebSocket', MockWebSocket);
-  // Silence Sentry breadcrumb calls
-  vi.mock('@configs/sentry', () => ({
-    addBreadcrumb: vi.fn(),
-  }));
 });
 
 afterEach(() => {
