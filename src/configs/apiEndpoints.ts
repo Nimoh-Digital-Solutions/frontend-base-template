@@ -50,5 +50,10 @@ export const API = {
     },
   },
 
+  /** WebSocket paths, relative to APP_CONFIG.wsUrl. */
+  ws: {
+    userEvents: '/ws/user/events/',
+  },
+
   health: `${HEALTH}/`,
 } as const;

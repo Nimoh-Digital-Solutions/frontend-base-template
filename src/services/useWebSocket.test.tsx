@@ -14,6 +14,8 @@ let mockOnMessage: ((message: WsMessage) => void) | null = null;
 let mockOnOpen: ((event: Event) => void) | null = null;
 let mockOnClose: ((event: CloseEvent) => void) | null = null;
 let createWebSocketCallCount = 0;
+let mockSignedIn = true;
+const mockRefresh = vi.hoisted(() => vi.fn<() => Promise<boolean>>());
 
 vi.mock('./websocket', () => ({
   createWebSocket: vi.fn((options: {
@@ -40,11 +42,13 @@ vi.mock('@configs/sentry', () => ({
 // Mock auth store
 vi.mock('@features/auth/stores/authStore', () => ({
   useAuthStore: Object.assign(
-    vi.fn(() => ({ accessToken: 'test-token' })),
+    vi.fn((selector: (state: { isAuthenticated: boolean }) => unknown) =>
+      selector({ isAuthenticated: mockSignedIn }),
+    ),
     {
       getState: vi.fn(() => ({
         accessToken: 'test-token',
-        refreshToken: vi.fn().mockResolvedValue(true),
+        refreshToken: mockRefresh,
       })),
     },
   ),
@@ -64,6 +68,8 @@ beforeEach(() => {
   mockSend.mockClear();
   mockClose.mockClear();
   createWebSocketCallCount = 0;
+  mockSignedIn = true;
+  mockRefresh.mockResolvedValue(true);
 });
 
 afterEach(() => {
@@ -171,5 +177,37 @@ describe('useWebSocket', () => {
     });
 
     expect(mockSend).toHaveBeenCalledWith({ action: 'start' });
+  });
+
+  it('connects once the user has signed in', () => {
+    mockSignedIn = false;
+    const { rerender } = renderHook(() => useWebSocket({ url: 'wss://localhost/ws/' }));
+    expect(createWebSocketCallCount).toBe(0);
+
+    mockSignedIn = true;
+    rerender();
+    expect(createWebSocketCallCount).toBe(1);
+  });
+
+  it('gets one new token when the server refuses the old one', async () => {
+    renderHook(() => useWebSocket({ url: 'wss://localhost/ws/' }));
+    const refuse = () =>
+      act(async () => {
+        mockOnClose?.(new CloseEvent('close', { code: 4401 }));
+        await Promise.resolve();
+      });
+
+    await refuse();
+    expect(createWebSocketCallCount).toBe(2);
+
+    // Refused again: stop, there is nothing left to try
+    await refuse();
+    expect(mockRefresh).toHaveBeenCalledOnce();
+    expect(createWebSocketCallCount).toBe(2);
+
+    // After a successful connection it may refresh again
+    act(() => mockOnOpen?.(new Event('open')));
+    await refuse();
+    expect(mockRefresh).toHaveBeenCalledTimes(2);
   });
 });

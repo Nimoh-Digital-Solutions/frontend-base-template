@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAuthStore } from '@features/auth/stores/authStore';
-import { logger } from '@utils/logger';
 
 import { createWebSocket } from './websocket';
 import type {
@@ -16,7 +15,7 @@ import { WS_CLOSE_CODES } from './websocket.types';
 // ---------------------------------------------------------------------------
 
 export interface UseWebSocketOptions {
-  /** WebSocket URL (ws:// or wss://). Token is appended automatically. */
+  /** WebSocket URL (ws:// or wss://). The token is sent automatically. */
   url: string;
   /** Handler called for every parsed message. */
   onMessage?: (message: WsMessage) => void;
@@ -53,16 +52,17 @@ export interface UseWebSocketReturn {
  * useWebSocket — React hook that manages a WebSocket connection lifecycle.
  *
  * - Connects on mount (when `enabled` is true) and disconnects on unmount.
- * - Reads the JWT from the auth store; re-authenticates on 4001 close.
+ * - Connects when the user signs in and disconnects when they sign out.
+ * - Reads the JWT from the auth store; gets a new one when the server refuses it.
  * - Supports `AbortSignal`-style cancellation via the `enabled` flag.
  *
  * @example
  * ```tsx
- * function StoryStream({ storyId }: { storyId: number }) {
- *   const { isConnected, lastMessage } = useWebSocket({
- *     url: `wss://api.example.com/ws/stories/${storyId}/`,
+ * function ChatRoom({ roomId }: { roomId: string }) {
+ *   const { isConnected } = useWebSocket({
+ *     url: `${APP_CONFIG.wsUrl}/ws/rooms/${roomId}/`,
  *     onMessage: (msg) => {
- *       if (msg.type === 'chunk') appendText(msg.chunk);
+ *       if (msg.type === 'chat.message') appendMessage(msg.data as ChatMessage);
  *     },
  *   });
  *
@@ -95,6 +95,7 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
   onCloseRef.current = onClose;
   onErrorRef.current = onError;
 
+  const isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const handleRef = useRef<WebSocketHandle | null>(null);
 
   // Stable send / close
@@ -107,22 +108,16 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
   }, []);
 
   useEffect(() => {
-    if (!enabled || !url) return;
-
-    // Read the current access token
-    const token = useAuthStore.getState().accessToken;
-    if (!token) {
-      if (import.meta.env.DEV) {
-        logger.warn('[useWebSocket] No access token — skipping connection');
-      }
-      return;
-    }
+    if (!enabled || !url || !isAuthenticated) return;
 
     let disposed = false;
+    // One new token per connection: a server that refuses that one as well would
+    // otherwise be asked forever
+    let mayRefresh = true;
 
     const wsOptions: WebSocketOptions = {
       url,
-      token,
+      token: () => useAuthStore.getState().accessToken,
       reconnect,
       maxRetries,
       onMessage(message) {
@@ -130,8 +125,9 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
         setLastMessage(message);
         onMessageRef.current?.(message);
       },
-      onOpen(_event) {
+      onOpen() {
         if (disposed) return;
+        mayRefresh = true;
         setIsConnected(true);
         onOpenRef.current?.();
       },
@@ -140,23 +136,13 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
         setIsConnected(false);
         onCloseRef.current?.(event);
 
-        // 4001 — attempt token refresh then reconnect once
-        if (event.code === WS_CLOSE_CODES.NOT_AUTHENTICATED) {
+        if (event.code === WS_CLOSE_CODES.NOT_AUTHENTICATED && mayRefresh) {
+          mayRefresh = false;
           void useAuthStore
             .getState()
             .refreshToken()
             .then((success) => {
-              if (success && !disposed) {
-                const freshToken = useAuthStore.getState().accessToken;
-                if (freshToken) {
-                  // Reconnect with the refreshed token
-                  handleRef.current = createWebSocket({
-                    ...wsOptions,
-                    token: freshToken,
-                    reconnect: false, // Only one auto-recovery attempt
-                  });
-                }
-              }
+              if (success && !disposed) handleRef.current = createWebSocket(wsOptions);
             });
         }
       },
@@ -176,7 +162,7 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
     };
     // Reconnect when URL changes — callers should memoise or keep url stable
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, enabled]);
+  }, [url, enabled, isAuthenticated]);
 
   return { isConnected, lastMessage, send, close };
 }
