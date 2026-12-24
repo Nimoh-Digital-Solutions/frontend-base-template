@@ -327,7 +327,7 @@ function printSummary(
     console.log('');
     console.log('    Mobile:');
     console.log(`      cd ${projectName}/mobile`);
-    console.log('      npx expo start   # Scan QR or press i/a for simulators');
+    console.log('      yarn install && yarn ios   # or: yarn android');
   }
 
   console.log('');
